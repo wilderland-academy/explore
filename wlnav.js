@@ -14,7 +14,7 @@
 //     accounts are linked to each other (the test student's guide and parent), and are hidden from everyone else.
 (function () {
   var TESTERS = ["alex@wilderland.academy", "shanan@wilderland.academy", "sarah@wilderland.academy", "courtney@wilderland.academy",
-    "ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];
+    "ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com"];
   var STAFF_BANDS = { "chelse@wilderland.academy": "K–1", "jessica@wilderland.academy": "K–1", "shanan@wilderland.academy": "2–4",
     "april@wilderland.academy": "2–4", "scott@wilderland.academy": "5–8", "sarah@wilderland.academy": "5–8" };
   var TEST = { sid: "test-student", name: "Test Student", student: "test.student@wilderland.academy", guide: "test.guide@wilderland.academy", parent: "test.parent@example.com" };

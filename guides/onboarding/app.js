@@ -45,10 +45,13 @@ function checks(s) {
 }
 const stepDone = s => s.screens.every(x => read(x.id)) && checks(s).every(c => c.done);
 const recorded = s => !!(P.journey && P.journey.done && P.journey.done[s.id]);
-const firstOpen = () => { const i = STEPS.findIndex(s => !stepDone(s)); return i < 0 ? STEPS.length : i; };
-// A step a guide has finished stays open to revisit, even if a step before it gained new screens since.
+// A step a guide has finished stays finished, even if it gained new screens since: those show as new to read, but
+// never lock the steps after it. (Before, a new screen in Life Skills or Mentor Mindset re-locked Behavior and
+// everything after it for guides who had already finished them.)
 const finished = s => stepDone(s) || recorded(s);
-const reachable = (s, i) => i <= firstOpen() || finished(s);
+const firstOpen = () => { const i = STEPS.findIndex(s => !finished(s)); return i < 0 ? STEPS.length : i; };
+// Steps marked open: true in data.js (Behavior) can be started any time, in any order.
+const reachable = (s, i) => i <= firstOpen() || finished(s) || !!s.open;
 const isAdmin = () => user && ADMINS.includes((user.email || "").toLowerCase());
 // A finished step is recorded once (that's what unlocks the site), and this device's nav is told right away.
 async function record(s) {
@@ -67,7 +70,7 @@ function nav(cur) {
   const n = $("#steps"); n.innerHTML = ""; const open = firstOpen();
   STEPS.forEach((s, i) => {
     const done = finished(s), lock = !reachable(s, i), updated = !stepDone(s) && recorded(s);
-    n.appendChild(h(lock ? "span" : "a", { class: "st" + (done ? " done" : "") + (lock ? " lock" : "") + (s.id === cur ? " on" : ""), href: lock ? null : "#" + s.id, title: lock ? "Opens after " + STEPS[i - 1].name : done ? "Open to review any time" : null }, [
+    n.appendChild(h(lock ? "span" : "a", { class: "st" + (done ? " done" : "") + (lock ? " lock" : "") + (s.id === cur ? " on" : ""), href: lock ? null : "#" + s.id, title: lock ? "Opens after " + STEPS[firstOpen()].name : done ? "Open to review any time" : null }, [
       h("i", { text: done ? "✓" : lock ? "🔒" : String(i + 1) }), h("span", null, [h("b", { text: s.name }), h("small", { text: updated ? "Done · new screens to read" : done ? "Done · review any time" : lock ? "Locked" : i === open ? "You're here" : s.time })])
     ]));
   });
@@ -89,7 +92,7 @@ const RENDER = {
   // The named High Support techniques (from /fieldguide/data.js), one fold each; s.part picks the screen's half.
   techniques: s => [h("p", { class: "dim", text: "Tap each technique to open it. Each one is something you can use with a student today." }),
     h("div", { class: "list" }, FG.HIGH_SUPPORT.filter(t => t.part === s.part).map((t, k) => fold([h("b", { text: t.name }), h("small", { text: t.short })], t.body.map(para), k === 0)))],
-  map: () => [h("p", { text: "The Guides site grows with you. Each step you finish adds its part of the site; until then, that part stays out of sight. Here's what's coming, in order:" }), h("div", { class: "list" }, STEPS.filter(x => x.unlocks).map(x => card([h("b", { text: x.icon + " " + x.name }), h("p", { class: "dim", text: "Opens " + x.unlocks.name + ": " + x.unlocks.what })])))],
+  map: () => [h("p", { text: "The Guides site grows with you. Each step you finish adds its part of the site; until then, that part stays out of sight. Behavior can be started any time, and the rest go in order. Here's what's coming:" }), h("div", { class: "list" }, STEPS.filter(x => x.unlocks).map(x => card([h("b", { text: x.icon + " " + x.name }), h("p", { class: "dim", text: "Opens " + x.unlocks.name + ": " + x.unlocks.what })])))],
   quad: () => {
     const out = h("div"), box = h("div", { class: "quadwrap" });
     const draw = k => { box.innerHTML = ""; box.append(h("div", { class: "quad" }, ["E", "M", "A", "P"].map(x => h("button", { type: "button", class: "q q" + x, "aria-pressed": String(x === k), onclick: () => draw(x) }, [h("b", { text: QUAD[x][0] }), h("small", { text: QUAD[x][1] })]))), card([h("p", { class: "say", text: QUAD[k][2] }), h("p", { class: "dim", text: QUAD[k][3] })])); };
@@ -196,7 +199,10 @@ function checkView(sec, s, i) {
   bottom(sec, `#${s.id}/${s.screens.length}`, null, null);
 }
 function doneView(sec, s, i) {
-  const nx = STEPS[i + 1];
+  // Next: the step after this one if it's open to them, otherwise the first one they haven't finished
+  // (a guide who did Behavior early goes back to where they left off).
+  const after1 = STEPS[i + 1], fo = firstOpen();
+  const nx = after1 && reachable(after1, i + 1) && !finished(after1) ? after1 : fo < STEPS.length && STEPS[fo] !== s ? STEPS[fo] : null;
   sec.append(h("p", { class: "eyebrow", text: `Step ${i + 1} of ${STEPS.length}: ${s.name}` }), h("h1", { text: "✓ " + s.name + ": done" }));
   // Two ways on: open the part of the site this step just unlocked, or go straight to the next training.
   const go = nx ? h("a", { class: "choice next-step", href: "#" + nx.id }, [h("span", { class: "k", text: "Next training" }), h("b", { text: `${nx.icon} ${nx.name} →` }), h("span", { class: "d", text: nx.intro }), h("span", { class: "d", text: nx.time })])
@@ -259,7 +265,7 @@ function route() {
   }
   const s = STEPS[i]; nav(s.id);
   if (sub === "check" && (s.quiz || s.checks)) return checkView(sec, s, i);
-  if (sub === "done" && stepDone(s)) return doneView(sec, s, i);
+  if (sub === "done" && finished(s)) return doneView(sec, s, i);
   const n = parseInt(sub, 10);
   // Opening a step: its first unread screen, or (finished) its first screen, to review from the start.
   if (!(n >= 1 && n <= s.screens.length)) { const k = s.screens.findIndex(x => !read(x.id)); return location.replace("#" + s.id + "/" + (k >= 0 ? k + 1 : finished(s) ? 1 : "check")); }

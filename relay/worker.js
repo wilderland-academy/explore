@@ -16,12 +16,12 @@
 const PROJECT = "wilderland-df15e";                       // Firebase project that signs people in
 const ORIGINS = ["https://explore.wilderland.academy"];   // sites allowed to call this relay
 const DOMAIN = "@wilderland.academy";
-const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];   // outside guests allowed to use the staff tools
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];   // outside guests allowed to use the staff tools
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
 // Testers can use the coach as the test student (body.as = "student"): same rules, screening and limits as a student,
 // with everything saved marked test: true (hidden from everyone but testers) and no Slack notices. Keep in step with /wlnav.js.
 const TESTERS = ["alex@wilderland.academy", "shanan@wilderland.academy", "sarah@wilderland.academy", "courtney@wilderland.academy",
-  "ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];
+  "ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com"];
 const TEST = { sid: "test-student", email: "test.student@wilderland.academy", name: "Test Student" };
 const MODELS = { quick: "claude-haiku-5-5", deep: "claude-sonnet-5-5" };
 const MAX_OUT = 3000;        // most tokens Claude may write per staff call

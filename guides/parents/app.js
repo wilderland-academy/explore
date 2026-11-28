@@ -7,7 +7,7 @@ import * as D from "./data.js";
 import { coachLog, autosaver } from "../log.js";
 
 // Outside guests (Ian). Keep in step with auth.js, worker.js, fieldguide/app.js and firestore.rules.
-const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
 const MAX_TURNS = 14;        // most past messages sent back to Claude
 const MAX_CHARS = 60000;     // keeps a request well under the relay's 90,000-character limit

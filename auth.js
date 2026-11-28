@@ -15,9 +15,16 @@ const CONFIG = {
   appId: "1:310046559783:web:66af8f02d96d315ab14802"
 };
 const DOMAIN = "wilderland.academy";
-// Outside guests (Ian) who may open the staff Field Guide, the Guides hub and the Parent Communication coach only (no student site). Keep in step with worker.js, firestore.rules and fieldguide/app.js.
-const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];
-const GUEST_SITES = ["fieldguide", "guides", "parentcomms", "history", "labbuilder"];
+// Outside guests (Ian and Courtney's personal accounts): may open every page of every site, with every onboarding
+// section unlocked, like an admin. Student records (rosters, trackers, Student Info) still need a school account:
+// firestore.rules gives guests no access to them. Keep in step with /wlnav.js, worker.js, firestore.rules,
+// fieldguide/app.js, behavior/app.js, guides/parents/app.js and guides/lifeskills/builder and ideas.
+// (Gmail ignores dots, but a Google sign-in reports the address as the account spells it, so list both spellings.)
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];
+// School accounts that skip onboarding: every Guides section open from the start, like an admin's.
+const ALL_OPEN = ["courtney@wilderland.academy"];
+// Sites whose Google sign-in button lets any account be picked (others hint at the school domain).
+const GUEST_SITES = ["fieldguide", "guides", "parentcomms", "history", "labbuilder", "behavior", "policies", "handbook", "onboarding", "tools", "students-staff", "court-staff"];
 // Admins are staff without a staff/{email} record. Keep in step with fieldguide/app.js, lifeskills/app.js and firestore.rules.
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
 // Pages that only need to know who is visiting (the front door, the Parents pages, the Students home). Here nobody is
@@ -435,7 +442,7 @@ function sendUnlocks(d) {
   document.dispatchEvent(new CustomEvent("wl-unlocks", { detail: d }));
 }
 async function findUnlocks(u, em) {
-  if (!view && (ADMINS.includes(em) || GUESTS.includes(em))) return sendUnlocks({ e: em, all: true, done: [] });
+  if (!view && (ADMINS.includes(em) || GUESTS.includes(em) || ALL_OPEN.includes(em))) return sendUnlocks({ e: em, all: true, done: [] });
   try {
     const r = await fetch(`${FS}/behaviorProgress/${u.uid}`, { headers: { Authorization: "Bearer " + await u.getIdToken() } });
     let done = [];
@@ -478,15 +485,18 @@ onAuthStateChanged(auth, async u => {
     return;
   }
   // A confirmed family account: keep it signed in (so the tracker stays open) but treat this page as signed out.
-  if (u && (u.emailVerified || SOFT_SITES.includes(SITE)) && !em.endsWith("@" + DOMAIN) && !((GUEST_SITES.includes(SITE) || SOFT_SITES.includes(SITE)) && u.emailVerified && GUESTS.includes(em))) {
+  // Guests count as signed in on every site (before, any site outside a short list signed them out everywhere).
+  const guestIn = !!(u && u.emailVerified && GUESTS.includes(em));
+  if (u && (u.emailVerified || SOFT_SITES.includes(SITE)) && !em.endsWith("@" + DOMAIN) && !guestIn) {
     family = u; user = null; render(); gate(null); announce(null); return;
   }
-  if (u && !SOFT_SITES.includes(SITE) && !((em.endsWith("@" + DOMAIN) && u.emailVerified) || (GUEST_SITES.includes(SITE) && u.emailVerified && GUESTS.includes(em)))) {
+  if (u && !SOFT_SITES.includes(SITE) && !((em.endsWith("@" + DOMAIN) && u.emailVerified) || guestIn)) {
     await signOut(auth); msg("Please sign in with your @" + DOMAIN + " school account."); user = null; render(); gate(null); announce(null); return;
   }
   // Signed out (maybe on another site): don't leave the last student's things for the next person.
   if (!u && (Object.keys(ALLKEYS).some(k => localStorage.getItem("wl-linked-" + k)) || Object.keys(localStorage).some(k => k.startsWith("wl-linked-acct-")))) { forgetDevice(); location.reload(); return; }
   const was = user; user = u; render();
   gate(u); announce(u);
-  if (u && !was) syncOnSignIn();
+  // Guests have no student account to sync with (firestore.rules keeps students/{uid} to school accounts).
+  if (u && !was && !guestIn) syncOnSignIn();
 });
