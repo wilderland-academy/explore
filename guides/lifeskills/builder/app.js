@@ -8,7 +8,7 @@ import { EPICS } from "./epics.js";
 import { LIBRARY, SOURCES } from "../ideas/ideas.js";
 
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
-const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];   // keep in step with auth.js
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];   // keep in step with auth.js
 const BANDS = ["K–1", "2–4", "5–8"], TYPES = ["Challenge", "Skill Lab", "Project"];
 const INDICATORS = ["Life Skills Focus", "Student-Centered & Participatory", "Challenging Yet Exciting", "Real-World / Student-Relevant", "Limitless Mindset", "Unique Opportunities & Novelty", "Impressive to Parents", "Backed by Experts & Credible Research", "Test2Pass (Mastery Assessment)"];
 const LEVEL = { 1: "Not yet", 2: "Progressing", 3: "Excellent" };

@@ -8,6 +8,7 @@ import { coachLog, autosaver } from "/guides/log.js";
 import { deal } from "/guides/training/quiz.js";
 
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function h(tag, attrs, kids) { const e = document.createElement(tag); if (attrs) for (const k in attrs) { if (k === "class") e.className = attrs[k]; else if (k === "text") e.textContent = attrs[k]; else if (k === "html") e.innerHTML = attrs[k]; else if (k.startsWith("on")) e[k] = attrs[k]; else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k]); } (kids || []).forEach(c => { if (c) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); }); return e; }
@@ -55,7 +56,8 @@ async function onAuth(u) {
   if (!u) return gate("Sign in with your Wilderland account, top right, to open the Behavior Guide.");
   if (startedFor === u.uid) return;
   isAdmin = ADMINS.includes(me());
-  let ok = isAdmin;
+  // Admins and outside guests (keep in step with /auth.js) open it without a staff record.
+  let ok = isAdmin || GUESTS.includes(me());
   if (!ok) { try { ok = (await getDoc(doc(db, "staff", me()))).exists(); } catch (e) { ok = false; } }
   if (seq !== authSeq) return;
   if (!ok) return gate("This area is for Wilderland guides and staff. If that's you, ask Alex to add your account.");

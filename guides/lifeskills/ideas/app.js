@@ -5,7 +5,7 @@ import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/13
 import { LIBRARY as IDEAS, SOURCES, LEDGER_URL } from "./ideas.js";
 
 const ADMINS = ["alex@wilderland.academy", "sarah@wilderland.academy", "shanan@wilderland.academy", "april@wilderland.academy", "scott@wilderland.academy"];
-const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com"];   // keep in step with auth.js
+const GUESTS = ["ian@silverlineventures.com", "online@bodyform.com", "ian.silverberg@gmail.com", "iansilverberg@gmail.com", "knightcourtney@hotmail.com"];   // keep in step with auth.js
 const BANDS = ["K–1", "2–4", "5–8"];
 const LEN = [["day", "A day or less"], ["short", "1–2 weeks"], ["mid", "3–5 weeks"], ["session", "6–8 weeks (a session)"], ["year", "All year"]];
 const PREP = [["low", "Light prep", "under 1 hr a week"], ["med", "Some prep", "1–3 hrs a week"], ["high", "Heavy prep", "3+ hrs a week or booking a partner"]];

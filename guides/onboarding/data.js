@@ -13,7 +13,7 @@ export const STEPS = [
     unlocks: null,
     screens: [
       { id: "w-how", kind: "text", title: "How this works", text: [
-        "Eight short steps, in order: Welcome, Life Skills, the Mentor Mindset, Behavior, Parent Communication, Students, Trail Partner, and our policies. Everything you need is right here. Read a screen, press Next.",
+        "Eight short steps, in order: Welcome, Life Skills, the Mentor Mindset, Behavior, Parent Communication, Students, Trail Partner, and our policies. Behavior is open from day one, so you can start it any time. Everything you need is right here. Read a screen, press Next.",
         ["Each step ends with a short checkpoint. Pass it and that part of the Guides site appears for you. Until then it stays out of sight, so you only see what you've trained for.", "Checkpoints have three different sets of questions that take turns. If you don't pass, the next try asks different questions.", "Your place is saved. Close the tab any time and pick up where you left off.", "Some screens end with Dig deeper: books, articles, podcasts and studies on that topic, if you want more. They're optional. Save any of them for later."]
       ] },
       { id: "w-why", kind: "text", title: "Why we train this way", text: [
@@ -177,7 +177,7 @@ export const STEPS = [
       { id: "d-coaching", on: "m-habit", t: "study", title: "The effect of teacher coaching on instruction and achievement", by: "Kraft, Blazar & Hogan, 2018", url: "https://annenberg.brown.edu/publications/effect-teacher-coaching-instruction-and-achievement-meta-analysis-causal-evidence", note: "Why we rehearse: 60 causal studies." }
     ] },
 
-  { id: "behavior", name: "Behavior", icon: "🪜", time: "1 hour",
+  { id: "behavior", name: "Behavior", icon: "🪜", time: "1 hour", open: true,   // can be started any time, in any order
     intro: "An introduction to the valley floor under the Mentor Mindset: how we keep every child safe, in school and getting along. The standards every guide holds the same way, and the tools you choose with judgment. When you finish, the full Behavior Guide opens for everything this step leaves out.",
     unlocks: { name: "the Behavior Guide", what: "The Behavior Guide, the AI behavior coach, the weekly Freedom Level tracker and the Town Hall agenda." },
     screens: [

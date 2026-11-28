@@ -4,13 +4,14 @@ service cloud.firestore {
     // email_verified matters now that parents can make email/password accounts: without it, anyone could
     // register an unverified password account under a school address.
     function school() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower().matches('.*@wilderland[.]academy$'); }
-    // Outside guests: allowed in the staff Field Guide only. Student data above and below still requires school().
-    function guest() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() in ['ian@silverlineventures.com', 'online@bodyform.com', 'ian.silverberg@gmail.com']; }
+    // Outside guests (Ian and Courtney's personal accounts): every page of the site, but no student data: everything
+    // about a student still requires school(). Keep in step with GUESTS in /auth.js.
+    function guest() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() in ['ian@silverlineventures.com', 'online@bodyform.com', 'ian.silverberg@gmail.com', 'iansilverberg@gmail.com', 'knightcourtney@hotmail.com']; }
     // Testers: may switch to the linked test guide, test student and test parent (see /wlnav.js). They can read and
     // write only the test accounts' records (test == true, ids below), which every page hides from everyone else.
     function tester() { return request.auth != null && request.auth.token.email_verified == true && request.auth.token.email.lower() in [
       'alex@wilderland.academy', 'shanan@wilderland.academy', 'sarah@wilderland.academy', 'courtney@wilderland.academy',
-      'ian@silverlineventures.com', 'online@bodyform.com', 'ian.silverberg@gmail.com'
+      'ian@silverlineventures.com', 'online@bodyform.com', 'ian.silverberg@gmail.com', 'iansilverberg@gmail.com'
     ]; }
     function isAdmin() { return school() && request.auth.token.email.lower() in [
       'alex@wilderland.academy', 'sarah@wilderland.academy', 'shanan@wilderland.academy',
@@ -124,8 +125,9 @@ service cloud.firestore {
     }
     // Training badges: each guide writes their own; admins can read the roster.
     match /behaviorProgress/{uid} {
-      allow read: if isAdmin() || (school() && request.auth.uid == uid);
-      allow write: if staffSchool() && request.auth.uid == uid;
+      // Guests can save their own training progress too, if they take it.
+      allow read: if isAdmin() || ((school() || guest()) && request.auth.uid == uid);
+      allow write: if (staffSchool() || guest()) && request.auth.uid == uid;
     }
     // Student Info (/guides/student-info/): the family directory with emergency profiles, allergy lists, photo and
     // video permissions and birthdays, one document per enrolled student plus "meta". Confidential: guides and admins
