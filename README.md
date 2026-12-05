@@ -687,3 +687,18 @@ morning "Open Coaching Session" (a different thing) and "1:1 aide". Alpha School
 - Guides: the Desk shows "Ready for a check-off" grouped by certification, and guides see it as a to-do. The check-off sheet lists what to watch the student do and lets a guide certify several students at once, including students taught in a Lab who never asked. "Not yet" sends the student a note. The **Certifications** tab (was Badges) shows each group with its tools and how many students are certified, lets guides move tools between groups or out of them ("Tools"; stored in `toolConfig/certs`, so adding a similar tool covers everyone already certified), add a new certification (rules and check-off steps; no quiz), and see or remove one student's certifications. The Desk flags a borrow request from a student who isn't certified, and checking one out at the desk asks first.
 - Certifications live in `toolBadges/{sid}.certs`; older per-tool badges in `items` still count. New rules: `toolConfig` and `toolItems` (guides write, everyone at school reads; `toolItems` had no rule before, so guides couldn't save added items), and `cert` as a request kind.
 - Catalog page: more space around the "x of y" count and "Can't find it?" button; the category chips sit in their own panel with fades and arrows that show when there are more to scroll to.
+
+## Subgenres on the Lantern Stacks map (Dec 5, 2026)
+- **Every book has one subgenre (`b.sg`) inside its home section**, the way Spotify splits pop into bedroom pop or dance pop.
+  116 hand-assigned subgenres across the 12 fiction and picture-book sections (Magic Schools, Fantasy Heists, Stranded in Space,
+  Deadly Games & Trials, Kid Detectives, Holocaust & Resistance, Basketball & Football, Doodle Diaries, Manga, Westerns,
+  Wordless Wonders and so on). True stories reuse the 15 nonfiction regions, so there are 131 in all.
+- **Data:** `SUBG` (key → section, name, one-line description) and `SGIDS` (key → book ids) sit just above `// ---------- data prep`
+  in `books/index.html`. A book only takes a subgenre whose section matches its first genre, so a new book with no entry simply
+  has none. Add new books to a `SGIDS` line.
+- **Messenger, Son, Matched, The Knife of Never Letting Go and Gone moved home from Sci-fi to Dystopia** (`SGMOVE`), next to The Giver.
+- **Map:** each section is packed into small sub-constellations with faint rings; zoom past half the map and subgenre names appear
+  (tap one to zoom in). The panel under the map says which subgenre the selected book is in.
+- **Elsewhere:** book pages show a Subgenre link; `#tag-sg-<key>` lists a subgenre with its siblings; section pages list their
+  subgenres; the home page has "Browse all 131 subgenres". Sharing a subgenre adds a little to "If you loved this" and leads the
+  "Same genre" lens; the reason line reads "Same subgenre: …".

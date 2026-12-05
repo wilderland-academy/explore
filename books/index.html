@@ -193,6 +193,12 @@ button{font:inherit;cursor:pointer}
 .map .tx text.t0{font-weight:700;fill:#fff}
 .map .tx text.t2{fill:#d3ded6;font-weight:400}
 .map .ln line{stroke-width:2.2px;opacity:.85;vector-effect:non-scaling-stroke}
+.map .sc{fill:none;stroke-width:1px;stroke-dasharray:2 4;vector-effect:non-scaling-stroke;opacity:0;transition:opacity .3s}
+.map.subs .sc{opacity:.35}
+.map .tx text.sl{font-family:var(--mono);font-weight:500;letter-spacing:.04em;stroke:var(--shelf)}
+.insg{font-size:.86rem;color:var(--dim);margin:0 0 6px} .insg a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.sgall{margin-top:14px} .sgall summary{cursor:pointer;font-weight:600;padding:8px 0} .sgsec{margin:10px 0 4px} .sgh{display:inline-block;font-family:var(--mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:hsl(var(--h) 70% 74%);margin-bottom:4px}
+.subrow{margin:6px 0 16px} .subrow .tag.on{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.5)}
 .zbtn{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px}
 .zbtn button{width:42px;height:42px;border-radius:999px;background:rgba(15,35,28,.92);border:1px solid var(--line);color:var(--paper);font:500 22px/1 var(--body);display:grid;place-items:center}
 .zbtn button:hover{border-color:var(--neon);color:var(--neon)} .zbtn .fitb{font-size:18px}
@@ -957,6 +963,247 @@ const COL = {also:"#d5f367",g:"#6fd3ff",th:"#b79cff",h:"#ff8f6b",tr:"#7be0a4",f:
 const KIND = {also:"Readers also love",nf:"Same subject",g:"Same genre",th:"Same themes",h:"Same kind of hero",tr:"Same kind of plot",f:"Same feeling"};
 const W = {also:3.5,nf:2.2,g:1.4,th:1,h:1.6,tr:1.5,f:1.2};
 
+// ---------- subgenres: every book has one, inside its home section, the way "bedroom pop" sits inside pop ----------
+// [section, name, one-line description]. Nonfiction books in True stories use their subject region as their subgenre.
+const SUBG = {
+ magicschool:["fan", "Magic Schools", "Houses, trials and a school nobody else can find."],
+ mythic:["fan", "Gods & Monsters", "Ancient myths crash into the modern world."],
+ epic:["fan", "Epic Quests", "Maps, prophecies, a long road and a dark lord at the end of it."],
+ portal:["fan", "Secret Worlds", "Step through a wardrobe, a door or a book and everything changes."],
+ fairytale:["fan", "Fairy Tales Twisted", "Old stories, told sideways."],
+ beasts:["fan", "Talking Beasts & Dragons", "Mice with swords, warrior cats, dragons with opinions."],
+ darkcourt:["fan", "Dark Magic & Royal Courts", "Crowns, betrayals and power that costs something."],
+ heistfan:["fan", "Fantasy Heists", "Thieves, cons and one impossible job."],
+ funnyfan:["fan", "Funny Fantasy", "Magic, mostly going wrong."],
+ everyday:["fan", "Everyday Magic", "Our world, plus one magical thing."],
+ dreamlike:["fan", "Dreamlike & Strange", "Puzzling, poetic books that feel like a dream."],
+ eerie:["fan", "Eerie Fantasy", "Magic with shadows in it."],
+ spaceopera:["sci", "Space Opera", "Star empires, battle schools and the fate of whole planets."],
+ spacemission:["sci", "Stranded in Space", "Far from home, one mistake from never getting back."],
+ robots:["sci", "Robots, Cyborgs & AI", "Machines that think, feel or break the rules."],
+ aliens:["sci", "Aliens & First Contact", "They're here. Now what?"],
+ powers:["sci", "Superpowers", "Capes, mutations and what you do with a power."],
+ vr:["sci", "Games & Virtual Worlds", "The game is real, or close enough to kill you."],
+ timesci:["sci", "Time Travel", "Loops, paradoxes and messages from the future."],
+ apocalypse:["sci", "After the End", "The world broke. Survivors keep going."],
+ labs:["sci", "Labs, Clones & Kid Geniuses", "Experiments, inventions and science going too far."],
+ funnysci:["sci", "Funny Sci-fi", "The universe is big, weird and frankly ridiculous."],
+ arena:["dys", "Deadly Games & Trials", "Survive the test, the maze or the arena."],
+ perfect:["dys", "Perfect Worlds with a Catch", "Everyone's happy. That's the problem."],
+ bigbrother:["dys", "Watched & Hunted", "The state is watching and you're on its list."],
+ wild:["adv", "Alone in the Wild", "A hatchet, a forest and nobody coming."],
+ islands:["adv", "Shipwrecks & Islands", "Washed up, cut off and figuring it out."],
+ disaster:["adv", "Disaster!", "Tornadoes, earthquakes and floods, minute by minute."],
+ spies:["adv", "Kid Spies", "Gadgets, missions and lying to your teachers."],
+ heists:["adv", "Heists, Hunts & Cons", "Crack the code, find the treasure, pull off the job."],
+ animaladv:["adv", "Animal Adventures", "The animal is the hero, or the reason to keep going."],
+ journeys:["adv", "Daring Journeys", "Mountains, airships and rooftops."],
+ gameadv:["adv", "Choose-Your-Path & Game Worlds", "You decide, or you play."],
+ kiddet:["mys", "Kid Detectives", "Clues, notebooks and grown-ups who don't get it."],
+ puzzlemys:["mys", "Puzzle Hunts & Riddles", "A game, a will, a cipher: solve it to win."],
+ classicmys:["mys", "Classic & Historical Sleuths", "Locked rooms, train cars and sleuths in long skirts."],
+ thriller:["mys", "Teen Thrillers", "Somebody's lying. Maybe the narrator."],
+ ghosts:["spk", "Ghost Stories", "The dead aren't done yet."],
+ campfire:["spk", "Campfire Scares", "Short ones, best read with a flashlight."],
+ chillers:["spk", "Monster Chillers", "Dummies, cameras and a school that's alive."],
+ curses:["spk", "Curses & Creepy Folklore", "Old legends that turn out to be true."],
+ holocaust:["his", "Holocaust & Resistance", "Hiding, helping and refusing, 1933 to 1945."],
+ ww2:["his", "World War II", "Home fronts, codes and battle lines."],
+ otherwars:["his", "Other Wars", "The Great War, Vietnam, the Cold War and after."],
+ revolution:["his", "Colonies & Revolution", "Muskets, pamphlets and the first Americans."],
+ freedom:["his", "Slavery & Freedom", "Chains, escapes and the long road to freedom."],
+ civilrights:["his", "Civil Rights Era", "Kids in the middle of the fight for equal rights."],
+ immigrant:["his", "Immigrant & Refugee Journeys", "Leaving everything and starting over."],
+ frontier:["his", "Pioneers & Frontier", "Covered wagons, sod houses and hard winters."],
+ medieval:["his", "Ancient & Medieval", "Knights, apprentices and empires long gone."],
+ isurvived:["his", "Disasters & Survival", "Sinking ships, eruptions and plagues."],
+ othertime:["his", "Growing Up in Another Time", "Ordinary kids, a long time ago."],
+ hoops:["real", "Basketball & Football", "Courts, gridirons and the last two seconds."],
+ diamond:["real", "Baseball & Softball", "Nine innings of nerves."],
+ track:["real", "Track, Soccer & More Sports", "Running, soccer, wrestling, boxing, fencing and bulls."],
+ animalfriends:["real", "Animal Friends", "A kid, an animal and a bond that changes both."],
+ minds:["real", "Different Minds", "Heroes whose brains or bodies work differently."],
+ school:["real", "School Days", "Classrooms, teachers and the social map of lunch."],
+ family:["real", "Family & Siblings", "Big families, new families, loud families."],
+ hardhome:["real", "Tough Times at Home", "Money, foster care and parents who aren't okay."],
+ tearjerker:["real", "Tearjerkers", "Grief, goodbyes and books readers say helped."],
+ friends:["real", "Friendship & Crushes", "Finding your people, losing them, liking someone."],
+ verse:["real", "Novels in Verse", "Stories told in short, sharp poems."],
+ speakup:["real", "Speaking Up", "Racism, injustice and finding your voice."],
+ world:["real", "Kids Around the World", "Life in Afghanistan, India, Pakistan, Colombia and beyond."],
+ teen:["real", "Teen Life", "High school, first loves and hard choices."],
+ realadv:["real", "Runaways & Real-World Adventures", "Road trips, forts, eco-capers and running away."],
+ diaries:["hum", "Doodle Diaries", "Notebooks full of jokes, comics and disasters."],
+ wacky:["hum", "Wild & Wacky", "Giants, chocolate rivers and treehouses with shark tanks."],
+ schoolchaos:["hum", "School Chaos", "Wacky teachers, pranks and the worst class ever."],
+ giggle:["hum", "Giggle Readers", "Short, silly and easy to read on your own."],
+ mischief:["hum", "Kid Mischief", "Real kids getting into real trouble."],
+ witty:["hum", "Clever & Witty", "Wordplay, sarcasm and jokes that sneak up on you."],
+ funnypics:["hum", "Funny Picture Books", "Cows that type and pigeons that want to drive."],
+ strips:["hum", "Comic Strips & Silly Poems", "A tiger, a unicorn and a sidewalk that ends."],
+ memoir:["gra", "Graphic Memoirs", "Real lives, drawn by the people who lived them."],
+ everydaycomics:["gra", "Everyday Life Comics", "Middle school, friends, families and feelings."],
+ fancomics:["gra", "Fantasy Comics", "Witches, dragons, trolls and other worlds."],
+ scicomics:["gra", "Sci-fi Comics", "Robots, spaceships and kids who fell from the sky."],
+ funnycomics:["gra", "Funny Comics", "Dog Man, Narwhal and maximum silliness."],
+ manga:["gra", "Manga", "Read right to left: ninjas, pirates, volleyball and spies."],
+ heroes:["gra", "Superheroes & Game Worlds", "Capes, Hyrule and the Minecraft overworld."],
+ adaptations:["gra", "Classics & Myths in Comics", "Big famous stories, drawn."],
+ advcomics:["gra", "Adventure Comics", "Treasure maps, summer camps and Roman legions."],
+ spookycomics:["gra", "Spooky Comics", "Ghosts, haunted toys and things in the dark."],
+ nfcomics:["gra", "Nonfiction Comics", "History, physics and sharks, in panels."],
+ swash:["cla", "Swashbucklers & Sea Tales", "Pirates, musketeers, outlaws and whales."],
+ castaways:["cla", "Castaways", "Stranded, and building a world from nothing."],
+ scificlassic:["cla", "Classic Sci-fi", "Time machines, Martians and submarines before they existed."],
+ gothic:["cla", "Gothic & Mystery", "Monsters, ghosts, a headless horseman and Sherlock Holmes."],
+ wonderland:["cla", "Classic Fantasy", "Wonderland, Oz, Neverland and Hundred Acre Wood."],
+ animalclassic:["cla", "Talking-Animal Classics", "A spider, a mouse, a toad and a jungle."],
+ horsedog:["cla", "Horse & Dog Classics", "Wolves, stallions and the dog who came home."],
+ myths:["cla", "Myths, Epics & Legends", "Troy, Camelot, Baghdad and the Brothers Grimm."],
+ plays:["cla", "Shakespeare, Plays & Poems", "Meant to be read out loud."],
+ heroines:["cla", "Heroines Growing Up", "Anne, Jo, Jane and the girls who would not be quiet."],
+ prairie:["cla", "Prairie & Small-Town Life", "Farms, blizzards, county fairs and one-room schools."],
+ bigclassic:["cla", "Big Literary Classics", "The ones people argue about."],
+ westerns:["cla", "Westerns", "Horses, outlaws and showdowns."],
+ earlyclassic:["cla", "Classic Early Readers", "Frog, Toad, Sam-I-Am and the Cat in the Hat."],
+ picclassic:["cla", "Classic Picture Books", "Wild things, snowy days and ducklings."],
+ bedtime:["pic", "Bedtime Books", "Quiet ones for the end of the day."],
+ laugh:["pic", "Laugh-Out-Loud", "Hats, carrots, crayons and very bad behavior."],
+ interactive:["pic", "Interactive & Play-Along", "Press, shake, shout and turn the page."],
+ firstread:["pic", "First Readers", "Big words, few words: read it yourself."],
+ rhymes:["pic", "Rhymes & Read-Alouds", "Seuss, Mother Goose and books with a beat."],
+ folktales:["pic", "Folktales & Fables", "Tricksters, wolves and three of everything."],
+ wordless:["pic", "Wordless Wonders", "No words. You tell the story."],
+ animalpic:["pic", "Animal Tales", "Caterpillars, bunnies, bears and one grouchy ladybug."],
+ feelings:["pic", "Feelings & Kindness", "Waiting, being mad, making mistakes, being kind."],
+ familyhome:["pic", "Family & Neighborhood", "Grandparents, buses, block parties and the people at home."],
+ beingyou:["pic", "Being You", "Your name, your hair, your family's story."],
+ thingsthatgo:["pic", "Trucks & Things That Go", "Engines, diggers, snowplows and trains."],
+ naturepic:["pic", "Nature & Science", "Seeds, spirals, snow and why the moon matters."],
+ picbio:["pic", "True Stories", "Real people and real animals, in pictures."],
+ imagination:["pic", "Imagination & Adventure", "Purple crayons, board games and wild rumpuses."]
+};
+const SGIDS = {
+ magicschool:"hp1 keeper amari nevermoor earthsea skandar marvellers alanna rithmatist akatawitch unwanteds dragonmasters",
+ mythic:"lightning aru tristan redpyramid losthero magnus norsemyth",
+ epic:"eragon hobbit fellowship wayofkings eyeworld pawnprophecy bookthree highking deltora beastquest rowanrin herocrown lostyears rangers darkrising greyking swordstone",
+ portal:"narnia magnephew compass gregor inkheart fablehaven spiderwick emerald wildwood fairyland unlundun impossible neverending pendragon fivekingdoms leventhumps beyonders dinotopia balloons",
+ fairytale:"goodevil ellaench darkgrimm landstories goosegirl hamsterprincess howl ogress beatryce girlmoon mountain lastunicorn peterstar princessacad weefree",
+ beasts:"wings redwall warriors gahoole watership frisby cricket motorcycle despereaux silverwing spiritanimals endling underneath dragonrider zoey edward dealingdragons dragonsong",
+ darkcourt:"shadowbone redqueen emberashes cruelprince graceling bloodbone seraphina",
+ heistfan:"thief sixcrows mistborn artemis",
+ funnyfan:"bartimaeus skulduggery alcatraz guardsguards candyshop lastlastday",
+ everyday:"halfmagic savvy snickermagic kikidelivery borrowers jamespeach witches mydragon septimus tomsmidnight tuesdays owldiaries wizenard legacyqueen honus bobmass orphanisland bigtree",
+ dreamlike:"littleprince einsteindreams invisiblecities piranesi sophie outersuburbia harrisburdick nightcircus mancounted numberdevil tuckever faceglass",
+ eerie:"graveyard coraline missperegrine sabriel greenknowe monstercalls",
+ spaceopera:"dune foundation ender endershadow skyward illuminae dragonpearl",
+ spacemission:"phm martian lionmars marsevacuees rama spacecase spacesuit lasterranger martianchron larklight",
+ robots:"cinder wildrobot rover irobot murderbot fuzzy wondla",
+ aliens:"fifthwave smekday childhood contact animorphs numberfour",
+ powers:"steelheart renegades maxride michaelvey milesmorales sidekicked powerless squirrelgirl",
+ vr:"rpo warcross gamerarmy insertcoin",
+ timesci:"wrinkle found slaughter firststate sal unclealbert",
+ apocalypse:"ember stationeleven lifeknew dry ashfall zachariah triffids fuzzymud andromeda shipbreaker mortalengines chrysalids",
+ labs:"algernon scorpion lordopium masterminds goldfish jurassic edgeextinction frankeinstein maxeinstein hawkingbrief leviathan",
+ funnysci:"hitch cosmic commandertoad",
+ arena:"hunger divergent mazerunner gone",
+ perfect:"giver gathering messenger son bravenew matched uglies scythe",
+ bigbrother:"f451 n1984 legend amonghidden unwind knife",
+ wild:"hatchet myside juliewolves briansw brianshunt brianreturn riverpaulsen dogsong farmountain tracker callcourage explorer wolfbrother",
+ islands:"island cay kensuke lifeofpi nation shipwreck",
+ disaster:"nighttwisters tornadobyars earthquaketerror twodegrees",
+ spies:"alexrider cityspies spyschool cherub silverfin hive",
+ heists:"swindle heistsociety loot trash thieflord falseprince clues39 charliethorne",
+ animaladv:"redfern blackstallion incredible wolfwander survivorsdogs wolfwilder",
+ journeys:"peak airborn rooftoppers brotherband airman mth boxcar carpaulsen",
+ gameadv:"cyoacave cyoasnowman eightbit mcisland",
+ kiddet:"encyclopedia natethegreat atozmyst camjansen sammykeyes threelucky theodoreboone whocould londoneye framed funjungle lastshot greatgreene",
+ puzzlemys:"westing lemoncello benedict bookscav vermeer greenglass winterhouse secretseries inheritance parker mixedup egyptgame reachme holes",
+ classicmys:"andthennone orientexpress unladylike enola flavia rubysmoke nancydrew hardyboys",
+ thriller:"goodgirl trulydevious oneofus wewereliars iamcheese",
+ ghosts:"lockwood waithelen cityghosts ghostsquad fossilglen nightgardener took",
+ campfire:"scarystories inadarkroom scaryfoxes",
+ chillers:"goosebumps goosebumpsdummy goosebumpscheese eerie notebookdoom silvereyes",
+ curses:"jumbies serafina smallspaces dollbones houseclock",
+ holocaust:"numberstars bookthief striped milkweed prisonerb devilarith pinkrabbit resistance boywhodared projekt snowtreasure",
+ ww2:"warsaved warfinallywon saltsea shadesgray verity greenglasssea allies mistertom codetalker summergerman sixtyfathers lilycrossing bloodredsun wolfbywolf soldierdogs silversword grenade impossiblegoodbyes baseballsavedus",
+ otherwars:"warhorse allquiet thingscarried fallenangels rifleswatie groundzero nightdivided mustbetray iamdavid",
+ revolution:"johnnytremain samisdead forge woodsrunner blackbird bloodriver",
+ freedom:"chains elijah nightjohn freewater",
+ civilrights:"roll watsons stella lions onecrazy secretbees sylviaaki",
+ immigrant:"esperanza refugee insideout dragonwings dragonsgate nightdiary longwalk",
+ frontier:"littlehouse sarahplain prairielotus signbeaver birchbark rangerintime mrtucket lightforest oldyeller",
+ medieval:"crispin midwife singleshard birdy inquisitor bronzebow eagleninth adamroad doorwall trumpeterkrakow goodmasters",
+ isurvived:"isurvived isurvivedshark isurvivedhelens isurvived911 isurvivedkatrina fever shackletonstow",
+ othertime:"bud manifest norvelt alcapone yeardown turtleparadise okay ws wolfhollow echo hugo wonderstruck calpurnia sweep lietree becomingali outdust bowditch charlottedoyle",
+ hoops:"crossover rebound travelteam slam hoops milliondollar footballgenius footballhero qb1 fantasyleague crash gymcandy summerball",
+ diamond:"heat fastpitch contract onlygame kidhomers glassarm sixinnings baseballgreat mudville swing mexicanwb",
+ track:"ghost patina sunny lu runningdream maniac tangerine booked savingteam soccerhalfback blackbrother wearefamily dirtbike bullrider contender takedown shadowbull",
+ animalfriends:"winn ivan pax misty shiloh rainreign songwhale moo savingwinslow ellie hachiko eyesimpossible",
+ minds:"wonder outofmind fish counting7 freak rules mockingbird2 mangospace curious turtles cactus summerswans paperboy joeypigza",
+ school:"restart saveseat schooled ungifted boygirls mrterupt msbixby banbook losersclub notalking lunchmoney nothingtruth viewsaturday lookboth firstrule absolutelyalmost thedot rosierevere",
+ family:"merci fourthgrade ramona penderwicks vanderbeekers lemonade blended newfromhere braveasyou dannychamp henshaw jacoblove billymiller whenyoutrap pie",
+ hardhome:"frontdesk crenshaw octopusbenefits gilly homecoming diceysong higherpower mchiggins howstealdog daynopigs lilies onemurphys ninthward",
+ tearjerker:"terabithia walk faultstars masonbuttle jellyfish missingmay kirakira linelender tigerrising starsfeet",
+ friends:"hello stargirl ivybean soulstar seedfolks crisscross harrietspy liarspy raymie yumichung flipped margaret",
+ verse:"longway otherwords poetx starfish redwhite lovethatdog",
+ speakup:"hateugive dearmartin monster booksavage genesis zoewash skinimin americanboys harbor wishtree",
+ world:"amal breadwinner shootingkabul wheelschool juanalucas bridgehome",
+ teen:"outsiders speak sunalsostar dariusgreat everyday likecat riverrunsthrough thatwasthen pigman chocolatewar",
+ realadv:"hoot touching flush cleangetaway goneaway cosmos2 thefort stymalone coyotesunrise honesttruth tollbooth2",
+ diaries:"wimpy dork bignate middleschool tomgates ifunny timmy origami charliejoe planetomar",
+ wacky:"matilda bfg charlie twits georgemedicine fantasticfox flora fortunatelymilk treehouse lastkids flatstanley chocolatetouch chocfever enormousegg butt ricky ninjakid maxmidknights httyd timewarptrio",
+ schoolchaos:"frindle sideways weirdschool horribleharry marvinredpost unteachables nomoredogs terrible slacker tappertwins baileyschool hankzipzer",
+ giggle:"mercy hiflyguy cowgirlkate mrputter poppleton dragongetsby binkgollie weareinbook birdhead badkitty stickdog geronimo pressstart lingting dory princessblack",
+ mischief:"junieb clementine judymoody stink alvinho superfudge freckle henryhuggins homerprice greatbrain friedworms harrisme lawnboy toothpaste pippi popper bunnicula onebob",
+ witty:"unfortunate princess phantom ellaminnow benandme greekgods chomp fakemustache pushcart wildrobot2",
+ funnypics:"hotrodhamster constructionsite becamepirate officerbuckle stinkycheese diaryworm clickclackmoo cartrucks pigeonbus",
+ strips:"calvin phoebe sidewalk underpants",
+ memoir:"smile sisters guts realfriends beprepared bestfriends sunnyside eldeafo mexikid stars enemy march run maus persepolis heykiddo almostamerican thewall",
+ everydaycomics:"newkid classact awkward allsfaire drama twins allergic frizzy stargazing swimteam roller clickmiller measuringup steppingstones pieinthesky parachute bsc illegal",
+ fancomics:"amulet bone lightfall fiveworlds nimona mightyjack hilda okaywitch snapdragon witchboy teadragon arrival witchesbrooklyn doodleville makingfriends jukebox mouseguard avatarpromise abc cardboard princedress ghosts",
+ scicomics:"hilo zita cleopatra secretcoders littlerobot sanitytallulah starwarsjedi animorphsgn",
+ funnycomics:"dogman badguys catkid narwhal investigators lunchlady babymouse bennypenny pizzataco bunnymonkey garfield farside katiecat pawcasso mrwolfsclass squish dragonbreath superdiaper",
+ manga:"yotsuba pokemonadv haikyu mha naruto onepiece spyfamily fma",
+ heroes:"msmarvel milesshock supermanklan zeldaocarina sonic mcwither",
+ adaptations:"wofgraphic hobbitgraphic wrinklegraphic odysseyhinds beowulfhinds olympians kidbeowulf",
+ advcomics:"tintin asterix lumberjanes ourpact",
+ spookycomics:"anyaghost sheets lostboygraphic nightlights",
+ nfcomics:"nathanhale nathanhaletrenches sciencecomics sciencesharks sapiensgraphic drownedcity dustbowl cartoonphysics cartoonhistory undergroundabductor understandcomics dragonhoops",
+ swash:"treasure montecristo musketeers kidnapped robinhood ivanhoe pimpernel blackarrow kingsolomon zenda thirtynine captainscourageous mobydick oldmansea princepauper kim eightydays tom huck whippingboy",
+ castaways:"swiss crusoe mysteriousisland lordflies",
+ scificlassic:"timemachine warworlds leagues journeycenter lostworld flatland earthmoon invisibleman moreau illustrated ironman connecticut",
+ gothic:"sherlock hound frankenstein dracula jekyll carol sleepyhollow poetales canterville somethingwicked",
+ wonderland:"peterpan alice throughglass oz princessgoblin fivechildren marypoppins pinocchio gulliver nils happyprince velveteen winniepooh paddington piggle",
+ animalclassic:"charlotte stuart trumpet willows rabbithill rescuers abelsisland dolittle justso junglebook animalfarm catheaven",
+ horsedog:"callwild whitefang blackbeauty lassie smoky kingwind brighty mustangwild flicka velvet stonefox bigred yearling bambi sounder dalmatians ginger",
+ myths:"daulaires hamilton odyssey iliad blackships wanderings greekheroes beowulfheaney gawain kingarthur pylearthur bluefairy arabiannights grimm",
+ plays:"romeo midsummer macbeth hamlet juliuscaesar tempest muchado lambshakespeare angrymen joyfulnoise",
+ heroines:"anne secret littlewomen janeeyre pride heidi littleprincess betsy pollyanna railwaychildren ballet capturecastle hansbrinker",
+ prairie:"farmerboy longwinter caddie strawberrygirl hitty onionjohn maplehill nowmiguel thimble hundreddresses",
+ bigclassic:"mockingbird micemen catcher gatsby separatepeace treebrooklyn mangostreet chosen grapeswrath pearl redbadge dandelion greatexp olivertwist taletwo",
+ westerns:"hondo shane truegrit purplesage",
+ earlyclassic:"frogtoad littlebear catinhat greeneggs godog ameliabedelia henrymudge dannydino",
+ picclassic:"wildthings snowyday ducklings sylvesterpebble hockeysweater",
+ bedtime:"goodnightmoon runawaybunny houseinnight tenninee hushthai llamapajama bearsnores kissinghand owlmoon polarexpress kittenmoon papamoon sleeptiger bigmooncake knightowl goodnightgorilla littleowllost moremore",
+ laugh:"nodavid oliviapig knuffle notmyhat samdave creepycarrots interruptchick myfriendrabbit leavemealone kingbidgood cloudymeatballs bigorangesplot badstripes crayonsquit stuckjeffers bearsandwich grumpymonkey duckbike mrtiger watermelonseed dragonstacos leonardo nightmarecloset tackypenguin lylecroc missnelson georgemartha capsforsale curiousgeorge harrydirty fishoutwater",
+ interactive:"presshere booknopics dontpushbutton tapmagictree monsterend wherespot dearzoo jollypostman duckrabbit bearhunt mixitup greensheep theyallsawcat notabox wallmiddle duiztak",
+ firstread:"playoutside waitingeasy bigguyball wearegrowing pigeonhotdog seethecat foxnight foxtiger stopbot charliemouse throwmo notsmall owlhome breadjam",
+ rhymes:"onefishtwo hoponpop foxinsocks tenapples hortonhears lorax grinch placesyougo oldladyfly brownbear moobaa mrbrownmoo jamberry childsgarden realmothergoose owlpussycat whenweyoung honeyilove hailstones readaloudrhymes overmeadow chickensoup hairymaclary poutpout giraffesdance eachpeach maybringfriend zinzin fivemonkeys madeline importantbook",
+ folktales:"lionmouse josephcoat lonpopo mufaro mosquitoes anansi streganona stonesoup topsbottoms ugliduck johnhenry goldilocks redridinghood noahspier mittenbrett littleredhen billygoats truestory3 threepigsw onegrain paperbag mirandywind interstellar",
+ wordless:"tuesdaywies flotsam journeybecker floraflamingo chalkthomson wavesuzy sidewalkflowers pancakesbreakfast snowmanbriggs boydogfrog hugalborough mrwuffles",
+ animalpic:"hungrycat blueberriessal owenhenkes amosmcgee balldaisy wolfsnow bigcatlittle hotdog roughpatch bearcame melfell frederick swimmy inchbyinch windupmouse busyspider grouchyladybug hermitcrab corduroy ferdinand peterrabbit aremymother amosboris doctordesoto amazingbone possummagic ifmouse petecat rainbowfish stellaluna leolate lostfound noelephants handasurprise pumpkinsoup mrgumpy tigertea elmerelephant headtotoe mouseopaint millionscats",
+ feelings:"waitinghenkes sophieangry beautifuloops redcrayon zenshorts recessqueen enemypie oneotoshi invisibleboy wilfrid givingtree alexanderbad ira invisiblestring eachkindness crowboy",
+ familyhome:"hellogoodbye alltheworld watercress bigharrison chooch thankyouomu berrysong goggles peterschair whistlewillie chairmother relativescame songdanceman grandfathersj thegardener grandpagreen nanacity meandmama snowshul keepingquilt abueladorros thundercake laststop blackoutrocco missrumphius bigredlollipop galimoto dimsum beebimbop saturdaymora",
+ beingyou:"almaname crownode differentpond placeinsideme namejar wherefrom dreamersmorales drawntogether dayyoubegin otherside hairlove julianmermaid mytwoblankets waterprotectors tarbeach",
+ thingsthatgo:"vlbhouse freighttrain truckcrews mikemulligan katysnow littleengine",
+ naturepic:"seenflower outsidein wonderwalkers firstegg greenseeger redsings treeisnice tinyseed overundersnow seedsleepy eggquiet gravitychin wateriswater swirlbyswirl heywater moonbff sunbillion dinosbig tailthis hereweare curiousgarden ineverylife",
+ picbio:"findingwinnie undefeatedpoem snowbentley towerswalk henryfreedom mejane noisypaintbox vivafrida rightword tromboneshorty congosquare maestars mamamiti emmanueldream balloonsbroadway frybread manfish beamlight hellolighthouse oxcartman",
+ imagination:"haroldcrayon jumanji beekle extrayarn braveirene"
+};
+// Sequels and companions that belong beside their series in Dystopia.
+const SGMOVE = ["messenger", "son", "matched", "knife", "gone"];
+
 // ---------- data prep ----------
 const sp = s => (s||"").split(" ").filter(Boolean);
 BOOKS.forEach(b=>{["g","th","h","tr","f","l"].forEach(k=>b[k]=sp(b[k])); b.c=(b.c||"").split(""); b.lc=b.lc||"";
@@ -965,10 +1212,16 @@ BOOKS.forEach(b=>{["g","th","h","tr","f","l"].forEach(k=>b[k]=sp(b[k])); b.c=(b.
 const BY = Object.fromEntries(BOOKS.map(b=>[b.id,b]));
 // Picture books that were in the Stacks before the K–1 shelf: they keep their home section and also join Picture books.
 ["wildthings","snowyday","ducklings","sylvesterpebble","officerbuckle","stinkycheese","clickclackmoo","diaryworm","thedot","rosierevere","becamepirate","constructionsite","hotrodhamster","pigeonbus","locomotive","actualsize","neversmile","wilmaunlimited","lougehrig","jesseowens","moonshot","skyboys","baseballsavedus","sharklady","hockeysweater","cartrucks"].forEach(id=>{const b=BY[id];if(b&&!b.g.includes("pic")){b.g.push("pic");b.c.push("W")}});
-["giver","hunger","divergent","scythe"].forEach(id=>{const b=BY[id];b.g=["dys"].concat(b.g.filter(x=>x!=="dys"))});
+["giver","hunger","divergent","scythe"].concat(SGMOVE).forEach(id=>{const b=BY[id];if(b)b.g=["dys"].concat(b.g.filter(x=>x!=="dys"))});
 BOOKS.forEach(b=>{if(b.g[0]==="myth")b.g.push(b.g.shift())});
 const isNF = b => b.nf.length>0;
 const NFB = BOOKS.filter(isNF);
+Object.keys(NF).forEach(k=>SUBG["nf-"+k]=["true",NF[k][0],NF[k][1]]);
+const SGOF={};for(const k in SGIDS)SGIDS[k].split(" ").forEach(id=>SGOF[id]=k);
+BOOKS.forEach(b=>{const k=SGOF[b.id];b.sg=b.g[0]==="true"&&b.nf.length?"nf-"+b.nf[0]:k&&SUBG[k][0]===b.g[0]?k:""});
+LABEL.sg=Object.fromEntries(Object.entries(SUBG).map(([k,v])=>[k,v[1]]));
+const sgHref=k=>k.startsWith("nf-")?"#nf-"+k.slice(3):"#tag-sg-"+k;
+const subsOf=g=>Object.keys(SUBG).filter(k=>SUBG[k][0]===g&&BOOKS.some(b=>b.sg===k));
 BOOKS.forEach(b=>{b.m=b.m||OLDM[b.id]||"book";let n=0;for(const ch of b.id)n=(n*31+ch.charCodeAt(0))%997;b.hue=(isNF(b)?NFHUE[b.nf[0]]:HUE[b.g[0]])+n%26-13});
 
 // ---------- reader state (localStorage "lantern-stacks", copied to the student's account by /auth.js) ----------
@@ -1020,7 +1273,7 @@ const forReader=b=>!isPic(b)||youngR();
 const allowed=b=>{if(!ageOK(b))return false;const f=fit(b);if(!f)return true;if(f.k==="far")return false;if(S.up&&f.k==="below")return false;return true};
 const lvlBoost=b=>{const f=fit(b);return !f?0:f.k==="stretch"?1:f.k==="ok"&&b.L?1.2:0};
 const shared=(x,y)=>x.filter(v=>y.includes(v));
-function sim(a,b){const p={};let s=0;for(const k in W){p[k]=shared(k==="also"?a.c:a[k],k==="also"?b.c:b[k]);s+=p[k].length*W[k]}return{s,p}}
+function sim(a,b){const p={};let s=0;for(const k in W){p[k]=shared(k==="also"?a.c:a[k],k==="also"?b.c:b[k]);s+=p[k].length*W[k]}p.sg=a.sg&&a.sg===b.sg?[a.sg]:[];s+=p.sg.length*1.6;return{s,p}}
 // How much a book looks like the ones a reader marked "not for me". Shared fans, hero, plot shape and feel count most.
 // "Not my kind of story" weighs similarity more; a specific reason weighs it less and hits that thing instead.
 let PENK="",PENM=new Map();
@@ -1042,12 +1295,12 @@ function tastePicks(n){const sv=S.saved.map(id=>BY[id]).filter(Boolean);if(!sv.l
   return{b,best,sc:best.s+sum/sv.length*.6+b.pop*.3+lvlBoost(b)-nopePen(b)}}).filter(x=>x.best.s>3).sort((x,y)=>y.sc-x.sc).slice(0,n||24)}
 const topKind=p=>Object.keys(W).reduce((m,k)=>p[k].length*W[k]>p[m].length*W[m]?k:m,"also");
 function recs(seed,ln,n,pool){
- return (pool||BOOKS).filter(b=>b!==seed&&near(seed,b)&&allowed(b)&&!isNope(b)&&(!uOnly||b.u)).map(b=>{const r=sim(seed,b);return{b,p:r.p,s:ln?(r.p[ln].length?Math.max(.1,r.p[ln].length*10+r.s*.1-nopePen(b)*.3):0):r.s+b.pop*.3+lvlBoost(b)-nopePen(b)}})
+ return (pool||BOOKS).filter(b=>b!==seed&&near(seed,b)&&allowed(b)&&!isNope(b)&&(!uOnly||b.u)).map(b=>{const r=sim(seed,b);return{b,p:r.p,s:ln?(r.p[ln].length?Math.max(.1,r.p[ln].length*10+(ln==="g"?r.p.sg.length*6:0)+r.s*.1-nopePen(b)*.3):0):r.s+b.pop*.3+lvlBoost(b)-nopePen(b)}})
   .filter(r=>r.s>0&&(ln||uOnly||r.s>3)).sort((x,y)=>y.s-x.s).slice(0,n||8)}
 function why(p,ln){const out=[];
- (ln?[ln]:[]).concat(["nf","h","tr","f","th","also","g"]).forEach(k=>{
+ (ln?[ln]:[]).concat(["nf","h","tr","f","th","also","sg","g"]).forEach(k=>{
   if(out.some(o=>o.k===k)||!p[k].length||out.length>=2)return;
-  const t=k==="also"?"Fans of one tend to love the other":k==="nf"?"Same subject: "+NF[p.nf[0]][0]:k==="h"?"Same kind of hero: "+LABEL.h[p.h[0]]:k==="tr"?"Also has "+LABEL.tr[p.tr[0]]:k==="f"?"Also "+p.f.slice(0,2).map(x=>LABEL.f[x]).join(" and "):k==="th"?"Also about "+LABEL.th[p.th[0]]:"Also "+LABEL.g[p.g[0]].toLowerCase();
+  const t=k==="also"?"Fans of one tend to love the other":k==="nf"?"Same subject: "+NF[p.nf[0]][0]:k==="h"?"Same kind of hero: "+LABEL.h[p.h[0]]:k==="tr"?"Also has "+LABEL.tr[p.tr[0]]:k==="f"?"Also "+p.f.slice(0,2).map(x=>LABEL.f[x]).join(" and "):k==="th"?"Also about "+LABEL.th[p.th[0]]:k==="sg"?"Same subgenre: "+LABEL.sg[p.sg[0]]:"Also "+LABEL.g[p.g[0]].toLowerCase();
   out.push({k,t})});
  return out}
 
@@ -1131,7 +1384,8 @@ function vHome(){
  <div><b>You are in good company.</b><p>Champions, astronauts, presidents and founders read these same books. Look for the lantern mark on a book page to see who.</p></div></section>
  ${SHELVES.map(([t,sub,fn])=>{const l=BOOKS.filter(b=>fn(b)&&(isPic(b)?youngR():true)).sort(byPop);if(!l.length)return "";return `<section class="shelf"><h2>${t}</h2>${sub?`<p class="sub">${sub}</p>`:""}${rail(l.slice(0,26))}</section>`}).join("")}
  <section class="shelf"><h2>Browse by feeling</h2><p class="tagrow">${Object.keys(LABEL.f).map(k=>`<a class="tag" href="#tag-f-${k}">${LABEL.f[k]}</a>`).join("")}</p>
- <h2>Browse by section</h2><p class="tagrow">${Object.keys(LABEL.g).map(k=>`<a class="tag" href="#tag-g-${k}">${LABEL.g[k]}</a>`).join("")}</p></section>`}
+ <h2>Browse by section</h2><p class="tagrow">${Object.keys(LABEL.g).map(k=>`<a class="tag" href="#tag-g-${k}">${LABEL.g[k]}</a>`).join("")}</p>
+ <details class="sgall"><summary>Browse all ${Object.keys(SUBG).filter(k=>BOOKS.some(b=>b.sg===k)).length} subgenres</summary>${MAPG.map(g=>{const ss=subsOf(g);return ss.length?`<div class="sgsec"><a class="sgh" href="#tag-g-${g}" style="--h:${HUE[g]}">${LABEL.g[g]}</a><p class="tagrow">${ss.map(k=>`<a class="tag" href="${sgHref(k)}">${LABEL.sg[k]}</a>`).join("")}</p></div>`:""}).join("")}</details></section>`}
 
 function vBook(b){
  const on=S.saved.includes(b.id), no=isNope(b), f=fit(b), rs=recs(b,lens,8), nf=isNF(b);
@@ -1152,7 +1406,7 @@ function vBook(b){
  ${b.x?`<blockquote><span>From the book</span>${esc(b.x)}</blockquote>`:(OL[b.id]&&OL[b.id][1]?`<p><a class="ext" href="https://openlibrary.org${OL[b.id][1]}" target="_blank" rel="noopener">Read it free on Open Library ↗</a></p>`:"")}</div>
  <div><h3>Heads up</h3><p>${esc(b.n)}</p><p class="fine">${grTxt(b.age)} is about what happens in the book. ${lexTxt(b)} is about how hard the sentences are.${b.v?"":" (≈ means this Lexile has not been double-checked yet.)"}</p></div></div>
  ${b.k||QUOTES[b.id]?`<div class="company"><span class="lantern" aria-hidden="true"></span><div><h3>In good company</h3>${(QUOTES[b.id]||[]).map(q=>`<p class="qt">“${esc(q[1])}” <span>${esc(q[0])}</span></p>`).join("")}${b.k?`<p>${esc(b.k)}</p>`:""}${b.ks?`<p class="fine">Source: ${esc(b.ks)}</p>`:""}</div></div>`:""}
- ${lifeHint(b)}<div class="tgs">${nf?`<div class="tg"><span>Subject</span>${b.nf.map(x=>`<a class="tag nftag" style="--h:${NFHUE[x]}" href="#nf-${x}">${NF[x][0]}</a>`).join("")}</div>`:""}${tags("g","Section")}${tags("f","Feels")}${tags("h","Hero")}${tags("tr","Plot")}${tags("th","About")}</div></div></article>
+ ${lifeHint(b)}<div class="tgs">${nf?`<div class="tg"><span>Subject</span>${b.nf.map(x=>`<a class="tag nftag" style="--h:${NFHUE[x]}" href="#nf-${x}">${NF[x][0]}</a>`).join("")}</div>`:""}${b.sg&&!b.sg.startsWith("nf-")?`<div class="tg"><span>Subgenre</span><a class="tag" href="${sgHref(b.sg)}">${LABEL.sg[b.sg]}</a></div>`:""}${tags("g","Section")}${tags("f","Feels")}${tags("h","Hero")}${tags("tr","Plot")}${tags("th","About")}</div></div></article>
  ${no?nopeNext(b):`<section class="next" id="next"><h2>If you loved this</h2>
  ${lensRow(keys,uBtn())}
  ${rs.length?`<ul class="recs">${rs.map(r=>row(r.b,uOnly&&r.b.u?[{k:"u",t:r.b.u}]:why(r.p,lens))).join("")}</ul>`:`<p class="empty">Nothing on the shelves connects this way at your current settings. Try another connection.</p>`}
@@ -1169,9 +1423,12 @@ function nopeNext(b){const t=tastePicks(40).filter(x=>sim(b,x.b).s<4).slice(0,8)
  return `<section class="next" id="next"><h2>Try something different</h2><p class="sub">${t.length>=4?"Picked from the books you loved, and nothing like this one.":"Popular books that have little in common with this one. Save books you loved and these picks get sharper."}</p><ul class="recs">${l.map(x=>row(x)).join("")}</ul></section>`}
 
 function vTag(k,x){if(!LABEL[k]||!LABEL[k][x])return vHome();
- const head={g:LABEL.g[x],f:"Books that are "+LABEL.f[x],h:"Starring "+LABEL.h[x],tr:"Books with "+LABEL.tr[x],th:"Books about "+LABEL.th[x]}[k];
- const l=BOOKS.filter(b=>b[k].includes(x)).sort((a,b)=>(forReader(b)-forReader(a))||byPop(a,b));
- return `<p class="crumb"><a href="#home">← The Stacks</a></p><section class="shelf"><h1 class="h1s">${head}</h1><p class="sub">${l.length} on the shelves.</p>${grid(l)}</section>`}
+ if(k==="sg"&&x.startsWith("nf-"))return vNFR(x.slice(3));
+ const head={g:LABEL.g[x],sg:LABEL.sg[x],f:"Books that are "+LABEL.f[x],h:"Starring "+LABEL.h[x],tr:"Books with "+LABEL.tr[x],th:"Books about "+LABEL.th[x]}[k];
+ const l=BOOKS.filter(b=>k==="sg"?b.sg===x:b[k].includes(x)).sort((a,b)=>(forReader(b)-forReader(a))||byPop(a,b));
+ const par=k==="sg"?SUBG[x][0]:k==="g"?x:"",subs=par?subsOf(par):[];
+ const subrow=subs.length?`<p class="tagrow subrow">${subs.map(s=>`<a class="tag${s===x?" on":""}" href="${sgHref(s)}">${LABEL.sg[s]}</a>`).join("")}</p>`:"";
+ return `<p class="crumb"><a href="#home">← The Stacks</a>${k==="sg"?` · <a href="#tag-g-${par}">${LABEL.g[par]}</a>`:""}</p><section class="shelf"><h1 class="h1s">${esc(head)}</h1><p class="sub">${k==="sg"?esc(SUBG[x][2])+" ":""}${l.length} on the shelves.</p>${k==="g"&&subs.length?`<h2 class="h3m">${subs.length} subgenres</h2>`:""}${subrow}${grid(l)}</section>`}
 
 function vMoments(m){
  const btns=Object.keys(MOMENTS).map(k=>`<a class="mo${m===k?" on":""}" href="#moment-${k}">${MOMENTS[k][0]}</a>`).join("");
@@ -1273,17 +1530,29 @@ function vU(){
 
 // ---------- maps: zoomable, pannable, with labels that avoid each other ----------
 const MAPCFG = {
- main:{pool:()=>BOOKS,groups:()=>MAPG,grp:b=>b.g[0],label:g=>LABEL.g[g],hue:g=>HUE[g],def:()=>S.saved[S.saved.length-1]||"hunger",kinds:["also","g","th","h","tr","f"]},
+ main:{pool:()=>BOOKS,groups:()=>MAPG,grp:b=>b.g[0],sub:b=>b.sg,subLabel:k=>SUBG[k]?SUBG[k][1]:"",label:g=>LABEL.g[g],hue:g=>HUE[g],def:()=>S.saved[S.saved.length-1]||"hunger",kinds:["also","g","th","h","tr","f"]},
  nf:{pool:()=>NFB,groups:()=>Object.keys(NF),grp:b=>b.nf[0],label:g=>NF[g][0],hue:g=>NFHUE[g],def:()=>S.saved.slice().reverse().find(id=>isNF(BY[id]))||"boywind",kinds:["nf","also","th","h","tr","f"]}
 };
 const MS = {};
-function layoutMap(id){const c=MAPCFG[id],pos={},cl={},s=17,gap=80;
- const gs=c.groups().map(g=>{const l=c.pool().filter(b=>c.grp(b)===g).sort((a,b)=>b.pop-a.pop||(a.id<b.id?-1:1));const r=s*Math.sqrt(l.length+1)+22;return{g,l,r,span:Math.max(2*r+gap,c.label(g).length*17+60)}}).filter(x=>x.l.length);
+// Pack a section's subgenres as small circles around its biggest one (greedy: each goes as close to the middle as it fits).
+function packSubs(list,s,pad){const cs=list.map(x=>({k:x.k,l:x.l,r:s*Math.sqrt(x.l.length+.5)+8})).sort((a,b)=>b.r-a.r||(a.k<b.k?-1:1)),P=[];
+ cs.forEach(c=>{if(!P.length){c.x=0;c.y=0;P.push(c);return}let best=null;
+  P.forEach(q=>{for(let i=0;i<48;i++){const a=i/48*2*Math.PI,d=q.r+c.r+pad,x=q.x+Math.cos(a)*d,y=q.y+Math.sin(a)*d;
+   if(P.every(o=>Math.hypot(o.x-x,o.y-y)>=o.r+c.r+pad-.5)){const m=Math.hypot(x,y*1.15);if(!best||m<best.m)best={x,y,m}}}});
+  c.x=best.x;c.y=best.y;P.push(c)});
+ let A=0,mx=0,my=0;P.forEach(q=>{const a=q.r*q.r;A+=a;mx+=q.x*a;my+=q.y*a});mx/=A;my/=A;
+ let R=0;P.forEach(q=>{q.x-=mx;q.y-=my;R=Math.max(R,Math.hypot(q.x,q.y)+q.r)});return{P,R}}
+function layoutMap(id){const c=MAPCFG[id],pos={},cl={},sc={},s=17,gap=80;
+ const gs=c.groups().map(g=>{const l=c.pool().filter(b=>c.grp(b)===g).sort((a,b)=>b.pop-a.pop||(a.id<b.id?-1:1));if(!l.length)return null;
+  const by={};l.forEach(b=>{const k=c.sub&&c.sub(b)||"";(by[k]=by[k]||[]).push(b)});
+  const pk=packSubs(Object.keys(by).map(k=>({k,l:by[k]})),s,c.sub?40:0),r=pk.R+22;
+  return{g,l,pk,r,span:Math.max(2*r+gap,c.label(g).length*17+60)}}).filter(Boolean);
  const tot=gs.reduce((t,x)=>t+x.span,0),R=tot/(2*Math.PI)/0.84;let acc=0;
  gs.forEach(x=>{const a=-Math.PI/2+((acc+x.span/2)/tot)*2*Math.PI;acc+=x.span;const cx=Math.cos(a)*R,cy=Math.sin(a)*R*0.82;cl[x.g]={x:cx,y:cy,r:x.r};
-  x.l.forEach((b,j)=>{const rr=s*Math.sqrt(j+.5),t=j*2.39996;pos[b.id]={x:cx+Math.cos(t)*rr,y:cy+Math.sin(t)*rr}})});
+  x.pk.P.forEach(q=>{const X=cx+q.x,Y=cy+q.y;if(c.sub&&q.k)sc[x.g+"/"+q.k]={g:x.g,k:q.k,x:X,y:Y,r:q.r,n:q.l.length};
+   q.l.forEach((b,j)=>{const rr=s*Math.sqrt(j+.5),t=j*2.39996;pos[b.id]={x:X+Math.cos(t)*rr,y:Y+Math.sin(t)*rr}})})});
  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;Object.values(cl).forEach(p=>{x0=Math.min(x0,p.x-p.r);x1=Math.max(x1,p.x+p.r);y0=Math.min(y0,p.y-p.r-90);y1=Math.max(y1,p.y+p.r)});
- return{pos,cl,bx:{x:x0-30,y:y0-20,w:x1-x0+60,h:y1-y0+50}}}
+ return{pos,cl,sc,bx:{x:x0-30,y:y0-20,w:x1-x0+60,h:y1-y0+50}}}
 function ms(id){if(!MS[id])MS[id]={L:layoutMap(id),vb:null,sel:MAPCFG[id].def(),R:{}};return MS[id]}
 const svgOf=id=>document.getElementById("sv-"+id);
 function mapRecs(id){const st=ms(id),sel=BY[st.sel];return sel?recs(sel,lens,9,MAPCFG[id].pool()):[]}
@@ -1291,17 +1560,19 @@ function mapHTML(id){ms(id);const c=MAPCFG[id];
  return `${lensRow(c.kinds,`<button data-hu class="ubtn${HU?" on":""}" aria-pressed="${HU}"><i></i>Highlight uncharted</button>`)}
  <div class="mapwrap${HU?" hu":""}" id="mw-${id}"><svg class="map" id="sv-${id}" role="img" aria-label="Map of books grouped by ${id==="nf"?"subject":"section"}. Use the zoom buttons or pinch to zoom."></svg>
  <div class="zbtn"><button data-z="in" data-m="${id}" aria-label="Zoom in">+</button><button data-z="out" data-m="${id}" aria-label="Zoom out">−</button><button data-z="fit" data-m="${id}" aria-label="Show the whole map" class="fitb">⤢</button></div>
- <p class="maphint">Pinch or + to zoom · drag to move · tap a dot or a section name</p></div>
+ <p class="maphint">Pinch or + to zoom${c.sub?" into subgenres":""} · drag to move · tap a dot or a name</p></div>
  <div id="mp-${id}">${mapPanel(id)}</div>`}
+const c2=(id,b)=>MAPCFG[id].sub&&b.sg&&SUBG[b.sg]?`<p class="insg">In <a href="${sgHref(b.sg)}">${esc(SUBG[b.sg][1])}</a>, part of ${esc(MAPCFG[id].label(b.g[0]))}</p>`:"";
 function mapPanel(id){const st=ms(id),sel=BY[st.sel];if(!sel)return "";const rs=st.rs||mapRecs(id);
- return `<div class="picked"><ul class="recs one">${row(sel)}</ul><div><h3 class="h3m">Closest to it</h3><p class="near">${rs.map(r=>`<a href="#book-${r.b.id}"><i style="background:${COL[lens||topKind(r.p)]}"></i>${esc(short(r.b.t))}</a>`).join("")||"No connections of this kind at your settings."}</p><p class="fine">Bigger dots are more popular. Faded dots sit outside your reader settings. A gold ring marks your shelf.${HU?" White diamonds mark uncharted books.":""}</p></div></div>`}
+ return `<div class="picked"><ul class="recs one">${row(sel)}</ul><div>${c2(id,sel)}<h3 class="h3m">Closest to it</h3><p class="near">${rs.map(r=>`<a href="#book-${r.b.id}"><i style="background:${COL[lens||topKind(r.p)]}"></i>${esc(short(r.b.t))}</a>`).join("")||"No connections of this kind at your settings."}</p><p class="fine">Bigger dots are more popular. Faded dots sit outside your reader settings. A gold ring marks your shelf.${HU?" White diamonds mark uncharted books.":""}</p></div></div>`}
 function paintMap(id){const svg=svgOf(id);if(!svg)return;const st=ms(id),c=MAPCFG[id],P=st.L.pos,sel=BY[st.sel];
  st.rs=mapRecs(id);const lit=new Set(st.rs.map(r=>r.b.id));
  const lines=sel&&P[sel.id]?st.rs.filter(r=>P[r.b.id]).map(r=>{const a=P[sel.id],b=P[r.b.id];return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="${COL[lens||topKind(r.p)]}"/>`}).join(""):"";
  const nodes=c.pool().map(b=>{const p=P[b.id],on=sel&&(b===sel||lit.has(b.id));
   return `<g class="n${sel&&!on?" off":""}${b===sel?" sel":""}${allowed(b)?"":" na"}${b.u?" u":""}" data-node="${b.id}"><circle class="c" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="5" fill="hsl(${b.hue} 72% 66%)"/>${b.u?`<rect class="ud" x="${p.x.toFixed(1)}" y="${p.y.toFixed(1)}" width="1" height="1"/>`:""}${S.saved.includes(b.id)?`<circle class="ring" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8"/>`:""}</g>`}).join("");
  const labs=Object.keys(st.L.cl).map(g=>{const p=st.L.cl[g];return `<text class="gl" data-grp="${g}" x="${p.x.toFixed(0)}" y="${(p.y-p.r).toFixed(0)}" fill="hsl(${c.hue(g)} 70% 74%)">${esc(c.label(g).toUpperCase())}</text>`}).join("");
- svg.innerHTML=`<g class="gls">${labs}</g><g class="ln">${lines}</g><g class="nodes">${nodes}</g><g class="tx"></g>`;
+ const rings=Object.values(st.L.sc||{}).map(p=>`<circle class="sc" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${p.r.toFixed(1)}" stroke="hsl(${c.hue(p.g)} 60% 70%)"/>`).join("");
+ svg.innerHTML=`<g class="scs">${rings}</g><g class="gls">${labs}</g><g class="ln">${lines}</g><g class="nodes">${nodes}</g><g class="tx"></g>`;
  settleMap(id)}
 function fitVB(id){const st=ms(id),svg=svgOf(id),bx=st.L.bx,a=(svg.clientWidth||600)/(svg.clientHeight||400);let w=bx.w,h=bx.h;if(w/h<a)w=h*a;else h=w/a;return{x:bx.x+bx.w/2-w/2,y:bx.y+bx.h/2-h/2,w,h}}
 function clampVB(id,vb){const f=ms(id).fit,w=Math.min(Math.max(vb.w,Math.min(260,f.w)),f.w),h=w*f.h/f.w;let cx=vb.x+vb.w/2,cy=vb.y+vb.h/2;
@@ -1311,6 +1582,7 @@ let settleT={};
 function settleSoon(id){clearTimeout(settleT[id]);settleT[id]=setTimeout(()=>settleMap(id),90)}
 function settleMap(id){const svg=svgOf(id);if(!svg)return;const st=ms(id),vb=st.vb,k=vb.w/(svg.clientWidth||600);st.k=k;
  const zoomed=vb.w<st.fit.w*0.97;svg.style.touchAction=zoomed?"none":"pan-y";svg.classList.toggle("zoomed",zoomed);
+ st.subs=!!MAPCFG[id].sub&&vb.w<st.fit.w*0.5;svg.classList.toggle("subs",st.subs);
  svg.querySelectorAll(".n").forEach(g=>{const b=BY[g.dataset.node],base=3.4+b.pop*1.5,r=Math.min(Math.max(base,(1.7+b.pop*.8)*k),base*1.9);st.R[b.id]=r;
   const c=g.firstChild;c.setAttribute("r",r.toFixed(1));
   const ud=g.querySelector(".ud");if(ud){const d=r*1.9;ud.setAttribute("x",(+c.getAttribute("cx")-d/2).toFixed(1));ud.setAttribute("y",(+c.getAttribute("cy")-d/2).toFixed(1));ud.setAttribute("width",d.toFixed(1));ud.setAttribute("height",d.toFixed(1));ud.setAttribute("transform",`rotate(45 ${c.getAttribute("cx")} ${c.getAttribute("cy")})`)}
@@ -1324,13 +1596,17 @@ function placeLabels(id){const svg=svgOf(id),st=ms(id),k=st.k,fs=12.5*k,P=st.L.p
  const cand=[];if(st.sel&&P[st.sel])cand.push([st.sel,0]);(st.rs||[]).forEach(r=>{if(P[r.b.id])cand.push([r.b.id,1])});
  cand.forEach(([id2])=>{const p=P[id2],r=(st.R[id2]||5)+2*k;boxes.push([p.x-r,p.y-r,2*r,2*r])});
  {const gfs=Math.max(16,14*k);for(const key in st.L.cl){const c=st.L.cl[key],w=MAPCFG[id].label(key).length*gfs*.74+gfs*.6;boxes.push([c.x-w/2,c.y-c.r-gfs*1.45,w,gfs*1.3])}}
+ st.slOn=[];const sls=[];
+ if(st.subs){const sfs=11.5*k,c=MAPCFG[id];Object.keys(st.L.sc).sort((a,b)=>st.L.sc[b].n-st.L.sc[a].n).forEach(key=>{const p=st.L.sc[key],t=c.subLabel(p.k);if(!t)return;
+  const w=t.length*sfs*.6+sfs*.6,h=sfs*1.3,x=p.x-w/2,y=p.y-p.r-sfs*1.2;if(!inView(p.x,p.y-p.r,w/2)||hit([x,y,w,h]))return;boxes.push([x,y,w,h]);st.slOn.push({key,x,y,w,h});
+  sls.push(`<text class="sl" x="${p.x.toFixed(1)}" y="${(p.y-p.r-sfs*.25).toFixed(1)}" text-anchor="middle" font-size="${sfs.toFixed(2)}" style="fill:hsl(${c.hue(p.g)} 75% 82%);stroke-width:${(sfs*.3).toFixed(2)}px">${esc(t)}</text>`)})}
  if(vb.w<st.fit.w*0.5){const seen=new Set(cand.map(c=>c[0]));MAPCFG[id].pool().filter(b=>!seen.has(b.id)&&inView(P[b.id].x,P[b.id].y,0)).sort((a,b)=>b.pop-a.pop).slice(0,90).forEach(b=>cand.push([b.id,2]))}
  cand.forEach(([nid,pri])=>{const b=BY[nid],p=P[nid],t=short(b.t).slice(0,32),w=t.length*fs*.58+fs*.4,h=fs*1.25,r=(st.R[nid]||5),x=p.x,y=p.y;
   const tries=[["middle",x,y-r-fs*.35,x-w/2,y-r-fs*1.3],["middle",x,y+r+fs*1,x-w/2,y+r+fs*.1],["start",x+r+fs*.35,y+fs*.38,x+r+fs*.35,y-fs*.7],["end",x-r-fs*.35,y+fs*.38,x-r-fs*.35-w,y-fs*.7],["middle",x,y-r-fs*1.7,x-w/2,y-r-fs*2.65],["middle",x,y+r+fs*2.35,x-w/2,y+r+fs*1.45]];
   let pick=tries.find(c=>!hit([c[3],c[4],w,h]));if(!pick){if(pri===0)pick=tries[0];else return}
   boxes.push([pick[3],pick[4],w,h]);
   out.push(`<text x="${pick[1].toFixed(1)}" y="${pick[2].toFixed(1)}" text-anchor="${pick[0]}" class="${pri===0?"t0":pri===2?"t2":""}">${esc(t)}</text>`)});
- tx.setAttribute("font-size",fs.toFixed(2));tx.setAttribute("stroke-width",(fs*.32).toFixed(2));tx.innerHTML=out.join("")}
+ tx.setAttribute("font-size",fs.toFixed(2));tx.setAttribute("stroke-width",(fs*.32).toFixed(2));tx.innerHTML=sls.join("")+out.join("")}
 function animateVB(id,to){const st=ms(id),from={...st.vb},reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;to=clampVB(id,to);
  if(reduce){setVB(id,to);settleMap(id);return}
  const t0=performance.now(),D=460;cancelAnimationFrame(st.anim);
@@ -1365,6 +1641,8 @@ function mountMap(id){const svg=svgOf(id);if(!svg)return;const st=ms(id);st.fit=
   let g=downT&&downT.closest&&downT.closest("[data-grp]"),gid=g&&g.dataset.grp;
   if(!gid){const gfs=Math.max(16,14*k);for(const key in st.L.cl){const c=st.L.cl[key],w=MAPCFG[id].label(key).length*gfs*.7+gfs,ly=c.y-c.r-gfs*.5;if(Math.abs(ux-c.x)<w/2&&uy>ly-gfs*1.3&&uy<ly+gfs*.5){gid=key;break}}}
   if(gid){const c=st.L.cl[gid];animateVB(id,boxTo(id,c.x-c.r,c.y-c.r,c.x+c.r,c.y+c.r,300));return}
+  const sh=(st.slOn||[]).find(b=>ux>b.x&&ux<b.x+b.w&&uy>b.y-4*k&&uy<b.y+b.h+2*k);
+  if(sh){const p=st.L.sc[sh.key];animateVB(id,boxTo(id,p.x-p.r,p.y-p.r,p.x+p.r,p.y+p.r,220));return}
   let best=null,bd=Infinity;const P=st.L.pos;for(const nid in P){const d=Math.hypot(P[nid].x-ux,P[nid].y-uy);if(d<bd){bd=d;best=nid}}
   if(best&&bd<Math.max(20*k,(st.R[best]||5)+4))selectNode(id,best)}}
 function mountMaps(){["main","nf"].forEach(id=>{if(svgOf(id)){mountMap(id);if(MS[id].pendingFocus){MS[id].pendingFocus=false;focusSel(id)}}})}
