@@ -146,6 +146,25 @@ table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{text-align:left
 details summary{cursor:pointer;font-weight:700}
 @media (max-width:520px){.bar{grid-template-columns:104px 1fr 44px}.anat div{grid-template-columns:1fr}.map a text{font-size:19px}}
 @media (prefers-reduced-motion:reduce){.recbtn.on{animation:none}.map a circle{transition:none}}
+/* Summit Session room: two mics, labels, review blocks (Dec 2026) */
+.mics{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.mics select{max-width:100%}
+.vmeters{display:grid;gap:6px}
+.vm{display:grid;grid-template-columns:130px 1fr 14px;gap:10px;align-items:center;font-size:14px}
+.vm .dot{width:12px;height:12px;border-radius:50%;background:var(--line)}.vm.on .dot{background:var(--lamp)}
+.live .ln{margin:0 0 4px}.live b.g{color:var(--lamp)}.live b.s{color:var(--sky,#8fc3ff)}
+.marks{align-items:center}.marks .flash{background:var(--lamp);color:#0b2b20}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line);margin-left:6px;vertical-align:middle;color:var(--dim)}
+.tag.said{color:var(--lamp);border-color:var(--lamp)}.tag.implied{font-style:italic}
+.commit ul{margin:4px 0 8px}
+.emo{background:var(--shelf2)}.emo p{margin:0 0 6px}
+.pacet{font-size:14px}.pacet td{padding:7px 8px}
+.skills details.sk{border-bottom:1px solid var(--line);padding:9px 0}.skills details.sk summary{display:grid;gap:4px;justify-items:start;list-style:none}
+.skills details.sk summary::-webkit-details-marker{display:none}.skills details.sk summary small{color:var(--dim);font-weight:500}
+.st{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid var(--line)}.st.ok{color:var(--lamp);border-color:var(--lamp)}.st.miss{color:var(--ember,#ffb29e);border-color:var(--ember,#ffb29e)}.st.na{color:var(--dim)}
+.skills details.sk > p,.skills details.sk > div{margin:8px 0 0}
+.tx p{margin:0 0 5px;font-size:14.5px}.tx .ts{color:var(--dim);font-variant-numeric:tabular-nums}.tx b.g{color:var(--lamp)}.tx b.s{color:var(--sky,#8fc3ff)}.tx p.note{color:var(--dim);font-style:italic}
+@media (max-width:520px){.vm{grid-template-columns:96px 1fr 14px}}
 /* Previous / next section */
 :root{--pgbg:rgba(255,255,255,.04)}
 .pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
@@ -166,6 +185,8 @@ html.wl-embed{color-scheme:light;
 html.wl-embed .lede{color:var(--dim)}
 html.wl-embed .btn,html.wl-embed .chip[aria-pressed=true],html.wl-embed .rate button[aria-pressed=true],html.wl-embed .steps div::before{color:#fff}
 html.wl-embed .btn.warn,html.wl-embed .recbtn{color:#fff}
+/* Ghost buttons keep dark text on the light page (they were white on white: Discard, Save without AI, Suggest my next line). */
+html.wl-embed .btn.ghost{color:var(--paper)}
 html.wl-embed .say,html.wl-embed .bub.g{border-color:#bcd5b8}
 html.wl-embed .recbtn{box-shadow:0 0 0 8px rgba(179,38,30,.12)}
 html.wl-embed h1 span,html.wl-embed h2 span{color:var(--forest)}

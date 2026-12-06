@@ -702,3 +702,42 @@ morning "Open Coaching Session" (a different thing) and "1:1 aide". Alpha School
 - **Elsewhere:** book pages show a Subgenre link; `#tag-sg-<key>` lists a subgenre with its siblings; section pages list their
   subgenres; the home page has "Browse all 131 subgenres". Sharing a subgenre adds a little to "If you loved this" and leads the
   "Same genre" lens; the reason line reads "Same subgenre: …".
+
+## Summit Sessions: two-mic speaker labels, pauses, voice cues, commitments, all nine skills (Dec 6, 2026)
+- **Speaker labels from two mics** (`fieldguide/voices.js`, `fieldguide/voices-worklet.js`). The session room's new
+  Microphones card supports one receiver with two mics on its left and right channels (RØDE Wireless GO II / PRO / ME in
+  **Split** mode) or two separate mics. "Check the mics" asks the guide, then the student, to say a sentence: it works out
+  which channel is whose, how much each mic hears the other, and warns when the receiver is in Merged mode. Settings are
+  saved on the computer (`fg-mics`). Lines are labeled with first names (the signed-in guide and the student).
+  - Each mic gets a voice-activity detector and a pitch track on the audio thread. Only numbers leave it; audio is never stored.
+  - Chrome 135+: each mic feeds its own Chrome recognizer (`SpeechRecognition.start(track)`), gated so it only hears its
+    person; echoes picked up by the other mic are dropped. Older Chrome, or if two recognizers fail or stay silent through 12 s of
+    talk: one recognizer, each phrase labeled by whose mic was active (overlaps are marked "mixed").
+  - One mic still works exactly as before (no labels).
+- **Measured pacing** (`fieldguide/timeline.js`, pure functions): talk share, questions the guide asked (rough, from the
+  words), whether the student answered or the guide kept talking within 3 s, stacked questions, cut-ins, the pause after the
+  student stops (Rowe's wait time 1 and 2), longest student stretch. Silences of 2.5 s+ and cut-ins are written into the
+  transcript. Measured talk share replaces the AI's guess (also in `coachScores.talk`).
+- **Voice cues**: each student segment is compared with that student's own voice earlier in the session (pitch, steadiness,
+  loudness, short bursts, breathiness). Strong changes are written into the transcript as "(voice: …)" and nudge the guide live
+  ("slow down…"). They're signs, not verdicts; the review reads them alongside the words. **Mark this moment** buttons
+  (upset or crying, shut down, lit up, breakthrough) record what the guide saw, the most reliable signal.
+- **Live nudges**: kept talking right after a question, three questions in a row, talk share over 65% after 3 minutes, and
+  a big change in the student's voice (this one isn't throttled by the others).
+- **Names never go to the AI.** Before review, labels, notes and spoken names become GUIDE and STUDENT (`pseudonymize`,
+  `pseudoFree`); the review writes STUDENT and "you", and the page puts the name back. Names that are common words (Will,
+  May, April…) are swapped only in labels and notes.
+- **Review (`SESSION_PROMPT`)**: new keys `commitments` [{text, who: student|guide, stated}], `emotions`, `pacing`, `skills`
+  (all nine Mentor Mindset skills by `HIGH_SUPPORT` id: used / missed / not needed, with a line to try). Older reviews (string
+  commitments, no skills) still render, with a "Review again with the new checks" button.
+- **Session page**: Commitments card always shows (the student's, what the guide took on, "said" vs "implied", and the
+  check-in, with a prompt when there's none); Emotional moments (the review's read plus the signals the recording picked up);
+  Pacing and wait time (measured table + the review's read); Mentor Mindset skills, missed first, each with its named method
+  and evidence (`SKILL_EVIDENCE`, `PACE_EVIDENCE` in `data.js`). "Before you sit down" lists both sides' commitments.
+- **Fix:** ghost buttons (Discard, Save without AI, Suggest my next line) were white on white inside Students' Coaching tab.
+- **Tested** in headless Chrome 158 with a synthetic stereo recording (two voices on two channels, crosstalk at −16 dB, a
+  choppy high-pitched stretch) and a stand-in recognizer: two-recognizer and one-recognizer labeling, measured pacing, the
+  voice cue and live nudges, the full room → wrap-up → review flow with stubbed Firestore and relay (no names in the request),
+  and old-session rendering. Not testable here: Chrome's real speech service on per-mic tracks, and real RØDE hardware.
+- **Consent:** the consent checkbox still says "recorded as text and reviewed with AI". Voice cues are measured on the
+  computer and only their text description is saved, but parents haven't been told about tone-of-voice analysis yet.
