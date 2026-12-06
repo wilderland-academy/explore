@@ -5,6 +5,8 @@ import * as D from "./data.js";
 import { coachLog, autosaver } from "/guides/log.js";
 import { mountQuiz } from "/guides/training/quiz.js";
 import { MENTOR } from "/guides/training/banks.js";
+import { Voices, listMics, canTwoMics } from "./voices.js";
+import * as TL from "./timeline.js";
 // Coach's tent conversations and scored practice reps are saved to each guide's private history (/guides/partner/).
 const saveLog = autosaver(() => user && db ? coachLog(db, user) : null, () => console.warn("Couldn't save to history"));
 
@@ -393,12 +395,27 @@ const clock = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s 
 const go = (screen, extra) => { Object.assign(sess, { screen }, extra || {}); route(); };
 // Persist a roster student's notebook entry (consent) the first time it changes.
 const saveKid = (k, data) => setDoc(doc(kidsCol(), k.id), { name: k.name, band: k.band, created: k.created || Date.now(), ...data }, { merge: true });
-// The AI review of one session (recorded, recapped or typed), with last session's plan for context.
-async function analyze(s, k) {
-  const prev = sess.sessions.find(x => x.studentId === k.id && x.analysis && x.id !== s.id && x.at < s.at);
-  return parseJSON(await ai([{ role: "user", content: "Student age band: " + (k.band || "") + "\nSession type: " + ({ talk: "live conversation transcript", recap: "the guide's spoken recap after the session", notes: "the guide's typed notes" }[s.mode] || "the guide's notes") + (prev ? "\nLast session's plan: " + (prev.analysis.nextTime || []).join("; ") + (prev.analysis.commitments && prev.analysis.commitments.length ? "\nWhat the student said last time they would do: " + prev.analysis.commitments.join("; ") : "") : "") + "\n\nTranscript:\n" + (s.transcript || "(none)") + "\n\nGuide's own notes:\n" + (s.notes || "(none)") }], { system: D.SESSION_PROMPT, max: 1400 }));
+// The AI review of one session (recorded, recapped or typed), with last session's plan for context. Names never go to the
+// AI: transcript labels and notes become GUIDE and STUDENT, and the review's STUDENT is turned back into the name here.
+const namesOf = (s, k) => (s.voice && s.voice.names) || { g: sessNames(k).g, s: String(s.studentName || k.name || "").split(" ")[0] };
+function measuredText(m) {
+  if (!m) return "";
+  const f = x => x == null ? "unknown" : x;
+  return "\nMeasured by the two microphones (more reliable than estimates from the text): guide's share of the talking " + f(m.guidePct) + "%; guide questions detected " + m.questions + " (rough, from the text); STUDENT answered " + m.answered + " of them, " + m.gaveSpace + " after a wait of 3 s or more; the guide kept talking within 3 s after asking, with no answer yet, " + m.keptGoing + " times (median " + f(m.medianFill) + " s); median wait before STUDENT answered " + f(m.medianWait) + " s; guide turns with 2 or more questions stacked " + m.stacked + "; times the guide started while STUDENT was still talking " + m.cutIns + "; median pause after STUDENT stopped before the guide spoke " + f(m.waitAfterStudent) + " s; STUDENT's longest stretch of talking " + m.longestStudent + " s; STUDENT's thinking pauses of 2 s or more that the guide waited through " + m.thinking + ".";
 }
-
+async function analyze(s, k) {
+  const prev = sess.sessions.find(x => x.studentId === k.id && x.analysis && x.id !== s.id && x.at < s.at), names = namesOf(s, k), P = t => TL.pseudoFree(TL.pseudonymize(t, names), names);
+  const pc = prev ? TL.commitmentsOf(prev.analysis) : [], pn = prev ? namesOf(prev, k) : names, plain = t => TL.pseudoFree(String(t), pn);
+  const v = s.voice || {}, two = v.mode === "dual" || v.mode === "mixed";
+  const content = "Student age band: " + (k.band || "") + "\nSession type: " + ({ talk: two ? "live conversation transcript from two microphones, with speaker labels" : "live conversation transcript", recap: "the guide's spoken recap after the session", notes: "the guide's typed notes" }[s.mode] || "the guide's notes")
+    + (two ? measuredText(v.metrics) : "")
+    + (prev ? "\nLast session's plan: " + (prev.analysis.nextTime || []).map(plain).join("; ") + (pc.filter(c => c.who === "student").length ? "\nWhat STUDENT said last time they would do: " + pc.filter(c => c.who === "student").map(c => plain(c.text)).join("; ") : "") + (pc.filter(c => c.who === "guide").length ? "\nWhat the guide took on last time: " + pc.filter(c => c.who === "guide").map(c => plain(c.text)).join("; ") : "") : "")
+    + "\n\nTranscript:\n" + (P(s.transcript) || "(none)") + "\n\nGuide's own notes:\n" + (s.notes ? TL.pseudoFree(s.notes, names) : "(none)");
+  const out = TL.depseudo(parseJSON(await ai([{ role: "user", content }], { system: D.SESSION_PROMPT, max: 3000 })), names);
+  // Talk share from the mics beats a guess from the words.
+  if (two && v.metrics && typeof v.metrics.guidePct === "number") out.talk = v.metrics.guidePct;
+  return out;
+}
 VIEWS.sessions = async sec => {
   if (sess.students === null) { if (!EMBED_SID) head(sec, "The <span>session</span> room"); const p = h("p", { class: "dim", text: "Opening your notebook…" }); sec.appendChild(p); try { await loadSess(); } catch (e) { p.textContent = "Your session notebook isn't available yet. The database rules need updating first (see Admin)."; return; } sec.innerHTML = ""; }
   // Inside a student's Coaching tab: always that student (the list of everyone isn't shown there).
@@ -441,7 +458,9 @@ function sessStudent(sec) {
     const box = card("M-edge", [h("h2", { text: "Before you sit down" }), h("p", { class: "small", text: "From your session on " + fmtDate(last.at) + " (" + ({ talk: "recorded", recap: "spoken recap", notes: "typed notes" }[last.mode] || "notes") + ")" })]);
     if (a) {
       if (a.summary) box.appendChild(h("p", { text: String(a.summary) }));
-      if (a.commitments && a.commitments.length) box.append(h("h3", { text: k.name.split(" ")[0] + " said they would" }), ul(a.commitments.map(String)));
+      const cs = TL.commitmentsOf(a), st = cs.filter(c => c.who === "student"), gd = cs.filter(c => c.who === "guide");
+      box.append(h("h3", { text: "Follow up: " + k.name.split(" ")[0] + " said they would" }), st.length ? ul(st.map(c => c.text + (c.stated ? "" : " (implied)"))) : h("p", { class: "dim", text: "No commitment last time. End this one with a goal, a first step and a check-in time." }));
+      if (gd.length) box.append(h("h3", { text: "You said you would" }), ul(gd.map(c => c.text + (c.stated ? "" : " (implied)"))));
       if (a.checkIn || last.shareCheckIn) box.append(h("h3", { text: "You said you'd check in" }), h("p", { text: String(last.shareCheckIn || a.checkIn) }));
       if (a.nextTime && a.nextTime.length) box.append(h("h3", { text: "For you to do or ask" }), ul(a.nextTime.map(String)));
       if (a.oneThing) box.appendChild(h("div", { class: "say", text: "Your one thing: " + a.oneThing }));
@@ -459,37 +478,145 @@ function sessStudent(sec) {
   mine.forEach(s => sec.appendChild(h("button", { class: "kid", onclick: () => go("view", { session: s }) }, [h("b", { style: "font-size:17px", text: fmtDate(s.at) + " · " + (s.mins || 0) + " min · " + ({ talk: "Recorded", recap: "Spoken recap", notes: "Typed notes" }[s.mode] || "") }), h("span", { class: "small", text: s.analysis ? s.analysis.summary : (s.notes ? s.notes.split("\n").filter(Boolean).slice(0, 2).join(" · ").slice(0, 160) : "Saved without AI review") })])));
   if (mine.length || !k.roster) sec.appendChild(h("button", { class: "chip", style: "align-self:flex-start;margin-top:20px", text: k.roster ? "Delete all of " + k.name + "'s sessions" : "Remove " + k.name + " and all their sessions", onclick: async e => { if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "Tap again to delete everything for " + k.name; return; } for (const s of mine) await deleteDoc(doc(sessCol(), s.id)); if (!k.roster) { await deleteDoc(doc(kidsCol(), k.id)); sess.students = sess.students.filter(x => x.id !== k.id); } sess.sessions = sess.sessions.filter(x => x.studentId !== k.id); go(k.roster ? "student" : "list"); } }));
 }
+// First names for speaker labels: the signed-in guide and the student. Never sent to the AI (see analyze()).
+const sessNames = k => ({ g: testView() ? "Test Guide" : String(user.displayName || String(user.email || "").split("@")[0].replace(/^./, c => c.toUpperCase())).split(" ")[0], s: String(k.name || "Student").split(" ")[0] });
+// The microphone set-up card: one receiver with two mics on its left and right channels (RØDE Split mode), two separate
+// mics, or one mic (no speaker labels). Saved on this device as fg-mics.
+function micSetup(k, names, onReady) {
+  const saved = local.get("fg-mics", { use: "two", mode: "split" });
+  const st = { use: saved.use || "two", mode: saved.mode || "split", dev: saved.dev || "", devG: saved.devG || "", devS: saved.devS || "", guideCh: saved.guideCh || 0, x: saved.x || null, checked: false };
+  let eng = null, mics = [], raf = 0, lv = { g: -90, s: -90, gOn: false, sOn: false };
+  const box = h("div", { class: "mics" }), body = h("div"), msg = h("p", { class: "small" });
+  const meters = h("div", { class: "vmeters" }), mG = h("div", { class: "vm" }), mS = h("div", { class: "vm" });
+  const bar = (el, label) => { el.innerHTML = ""; el.append(h("span", { text: label }), h("div", { class: "meter" }, [h("i")]), h("b", { class: "dot" })); };
+  bar(mG, names.g + "'s mic"); bar(mS, names.s + "'s mic"); meters.append(mG, mS);
+  const paint = () => { raf = 0; [[mG, lv.g, lv.gOn], [mS, lv.s, lv.sOn]].forEach(([el, d, on]) => { el.querySelector("i").style.width = Math.max(0, Math.min(100, (d + 70) * 1.6)) + "%"; el.classList.toggle("on", !!on); }); };
+  const levels = l => { lv = l; if (!raf) raf = requestAnimationFrame(paint); };
+  const save = () => local.set("fg-mics", { use: st.use, mode: st.mode, dev: st.dev, devG: st.devG, devS: st.devS, guideCh: st.guideCh, x: st.x });
+  const cfg = () => st.mode === "two" ? { mode: "two", devG: st.devG, devS: st.devS, x: st.x } : { mode: "split", dev: st.dev, guideCh: st.guideCh, x: st.x };
+  const pick = (val, set, label) => { const sel = h("select", { "aria-label": label }, [h("option", { value: "", text: mics.length ? "Choose…" : "Tap “Find my mics” first" })].concat(mics.map(m => h("option", { value: m.id, text: m.label, selected: m.id === val ? "" : false })))); sel.onchange = () => { set(sel.value); st.checked = false; close(); draw(); }; return sel; };
+  async function close() { if (eng) { const e = eng; eng = null; await e.close(); } }
+  async function openEng() {
+    await close();
+    const v = new Voices({ names, onLevels: levels });
+    const r = await v.open(cfg());
+    eng = v;
+    if (st.mode === "split" && !r.stereo) msg.textContent = "Chrome is getting only one channel from this receiver, so both voices arrive mixed. Speaker labels need the receiver's two channels. Try another USB port or cable, or use two separate mics.";
+    return v;
+  }
+  function draw() {
+    body.innerHTML = "";
+    const useChips = h("div", { class: "chips" }, [["two", "Two mics: label who's talking"], ["one", "One mic (no labels)"]].map(([u, t]) => h("button", { class: "chip", "aria-pressed": String(st.use === u), text: t, onclick: () => { st.use = u; save(); close(); draw(); onReady(st.use === "one" ? null : st.checked ? eng : false); } })));
+    body.appendChild(useChips);
+    if (st.use === "one") { body.appendChild(h("p", { class: "small dim", text: "The transcript won't say who said what, and pauses and voice cues aren't measured. The review guesses from the words." })); return; }
+    if (!canTwoMics()) { body.appendChild(h("p", { class: "nope", text: "This browser can't run two-mic recording. Use Chrome on a laptop." })); return; }
+    const modeChips = h("div", { class: "chips" }, [["split", "One receiver, two mics"], ["two", "Two separate mics"]].map(([m, t]) => h("button", { class: "chip", "aria-pressed": String(st.mode === m), text: t, onclick: () => { st.mode = m; st.checked = false; save(); close(); draw(); } })));
+    body.appendChild(modeChips);
+    if (st.mode === "split") body.append(h("p", { class: "small dim", text: "For a RØDE Wireless GO II, PRO or ME receiver plugged in by USB. Put the receiver in Split mode first, so each mic has its own channel (on a Wireless GO II: hold both receiver buttons for 3 seconds until the screen shows two meters)." }), h("label", null, ["Receiver", pick(st.dev, v => st.dev = v, "Receiver")]));
+    else body.append(h("label", null, [names.g + "'s mic", pick(st.devG, v => st.devG = v, names.g + "'s mic")]), h("label", null, [names.s + "'s mic", pick(st.devS, v => st.devS = v, names.s + "'s mic")]));
+    const find = h("button", { class: "btn ghost", text: mics.length ? "Refresh mic list" : "Find my mics", onclick: async () => { try { mics = await listMics(true); const r = mics.find(m => m.rode); if (st.mode === "split" && !st.dev && r) st.dev = r.id; draw(); } catch (e) { msg.textContent = "The microphone is blocked. Allow it in the address bar, then try again."; } } });
+    const ready = st.mode === "split" ? !!st.dev : !!(st.devG && st.devS && st.devG !== st.devS);
+    const check = h("button", { class: "btn", text: st.checked ? "Check again" : "Check the mics", disabled: ready ? null : "" , onclick: () => runCheck() });
+    body.append(h("div", { class: "row" }, [find, check]), meters, msg);
+    if (st.mode === "two" && st.devG && st.devG === st.devS) msg.textContent = "Pick two different mics, or use “One receiver, two mics”.";
+  }
+  async function runCheck() {
+    msg.textContent = "Opening the mics…";
+    try { await openEng(); } catch (e) { msg.textContent = /NotAllowed|Permission/i.test(e && e.name || "") ? "The microphone is blocked. Allow it in the address bar, then try again." : "Couldn't open that mic. Is it plugged in and turned on?"; return; }
+    const step = async (who, label) => { msg.textContent = label + " Listening for 4 seconds…"; await new Promise(r => setTimeout(r, 400)); return eng.measure(4000); };
+    const a = await step("g", names.g + ": with the mic clipped on, say a sentence or two in your normal voice.");
+    if (!a.ok) { msg.textContent = "I didn't hear anything clear. Check that both mics are on and clipped about a hand's width below the chin, then try again."; return; }
+    if (st.mode === "split") { st.guideCh = a.louder; eng.setGuide(a.louder); } else if (a.louder !== 0) { eng.swap(); [st.devG, st.devS] = [st.devS, st.devG]; }
+    if (a.diff < 3) { msg.textContent = st.mode === "split" ? "Both channels sound the same, so the receiver is probably in Merged mode. Switch it to Split mode (Wireless GO II: hold both receiver buttons for 3 seconds until you see two meters), then check again." : "Both mics heard you about equally. Move them farther apart, or clip each one closer to its speaker."; return; }
+    const b = await step("s", names.s + ": now you say a sentence or two (your name and your favorite animal is fine).");
+    if (!b.ok) { msg.textContent = "I didn't hear " + names.s + " clearly. Check their mic is on, then check again."; return; }
+    const gRaw = st.mode === "split" ? st.guideCh : 0;
+    if (b.louder === gRaw) { msg.textContent = names.s + " came through loudest on " + names.g + "'s mic. Is the right mic on each person? Fix it, then check again."; return; }
+    st.x = { g: Math.round(a.diff), s: Math.round(b.diff) }; eng.x = { ...st.x };
+    st.checked = true; save(); draw();
+    msg.textContent = "Ready. Each bar should light up only when that person talks. If they're swapped, tap Swap.";
+    body.appendChild(h("div", { class: "row" }, [h("button", { class: "chip", text: "Swap", onclick: () => { eng.swap(); if (st.mode === "split") st.guideCh = 1 - st.guideCh; else [st.devG, st.devS] = [st.devS, st.devG]; save(); } })]));
+    onReady(eng);
+  }
+  box.append(h("h3", { text: "Microphones" }), body); draw();
+  // If the mics were checked on this device before, open them straight away (no check needed) when recording starts.
+  const quick = async () => { if (st.use === "one") return null; if (eng) return eng; if (!(st.mode === "split" ? st.dev : st.devG && st.devS) || !st.x) return false; try { return await openEng(); } catch (e) { return false; } };
+  return { el: box, close, quick, get engine() { return eng; }, get use() { return st.use; } };
+}
 function sessLive(sec) {
-  const k = sess.student, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let mode = k.consent && SR ? "talk" : "notes", rec = null, lines = [], secs = 0, timer = null, recording = false, lastNudge = "";
+  const k = sess.student, SR = window.SpeechRecognition || window.webkitSpeechRecognition, names = sessNames(k);
+  let mode = k.consent && SR ? "talk" : "notes", rec = null, lines = [], secs = 0, timer = null, recording = false, lastNudge = "", eng = null, marks = [], interims = { g: "", s: "", "": "" };
   const nudges = D.NUDGES.map(n => [new RegExp(n[0], "i"), n[1], n[2]]);
-  sec.appendChild(h("button", { class: "chip", text: "← Back to " + k.name, onclick: () => { if (recording) return; live.on = false; go("student"); } }));
+  const leave = () => { live.on = false; mics.close(); };
+  sec.appendChild(h("button", { class: "chip", text: "← Back to " + k.name, onclick: () => { if (recording) return; leave(); go("student"); } }));
   head(sec, "Session with " + esc(k.name));
   const modeChips = h("div", { class: "chips" }), gateBox = h("div"), okBox = h("input", { type: "checkbox", id: "okb" }), btn = h("button", { class: "recbtn", text: "Record" }), time = h("div", { class: "clock", text: "00:00" }), liveBox = h("div", { class: "live", "aria-live": "off" }), notes = h("textarea", { id: "snotes", placeholder: "Anything you want to remember that the transcript won't catch." }), form = notesForm(), notesWrap = h("label", { for: "snotes" }, ["Your notes", notes]), status = h("p", { class: "small" }), tipOut = h("div"), nudgeOut = h("div");
+  const mics = micSetup(k, names, e => { eng = e || null; drawMode(); });
+  addEventListener("hashchange", () => { if (!recording) mics.close(); }, { once: true });
+  const markRow = h("div", { class: "chips marks" }, [h("span", { class: "small", text: "Mark this moment:" })].concat(D.MARKS.map(([tag, label]) => h("button", { class: "chip", text: label, onclick: e => { const t = eng && eng.t0 != null ? eng.now() : secs; const x = names.s + " " + tag; if (eng) eng.mark(x); else marks.push({ t, tag: x }); e.target.classList.add("flash"); setTimeout(() => e.target.classList.remove("flash"), 900); status.textContent = "Marked “" + label + "” at " + clock(Math.floor(t)) + "."; } }))));
   const drawMode = () => { modeChips.innerHTML = ""; [["talk", "Record the conversation"], ["recap", "Speak a recap afterward"], ["notes", "Take notes (no recording)"]].forEach(([m, t]) => modeChips.appendChild(h("button", { class: "chip", "aria-pressed": String(mode === m), text: t, onclick: () => { if (recording) return; mode = m; drawMode(); } })));
     gateBox.innerHTML = ""; let can = true;
     if (mode === "talk") { if (!SR) { can = false; gateBox.appendChild(h("p", { class: "nope", text: "This browser can't transcribe speech. Open the site in Chrome, or use typed notes." })); } else if (!k.consent) { can = false; gateBox.appendChild(h("p", { class: "nope", text: "Recording is locked for " + k.name + " until parent consent is marked on their page. You can speak a recap afterward or type notes." })); } else { gateBox.append(h("div", { class: "say", text: "Say something like: “I'd like to record this as text so I can get better at coaching you. It's for me to learn from. It's fine to say no.”" }), h("label", { class: "check", for: "okb", style: "margin-top:10px" }, [okBox, h("span", { text: k.name + " knows I'm recording and said it's okay." })])); can = okBox.checked; } }
     if (mode === "recap") { if (!SR) { can = false; gateBox.appendChild(h("p", { class: "nope", text: "This browser can't transcribe speech. Open the site in Chrome, or type your recap below." })); } else gateBox.appendChild(h("p", { class: "dim", text: "After the session, on your own, talk through what happened for a minute or two: what you discussed, what they committed to, where you got stuck." })); }
     if (mode === "notes") { can = false; gateBox.appendChild(h("p", { class: "dim", text: "Nothing is recorded. Type as you go or right after, then finish. AI feedback works on notes too." })); }
+    mics.el.style.display = mode === "talk" && SR && k.consent && !(recording || lines.length || (eng && eng.lines.length)) ? "" : "none";
+    markRow.style.display = mode === "talk" ? "" : "none";
     btn.disabled = !can && !recording; btn.style.display = mode === "notes" ? "none" : ""; time.style.display = liveBox.style.display = mode === "notes" ? "none" : ""; notesWrap.style.display = mode === "notes" ? "none" : ""; form.el.style.display = mode === "notes" ? "" : "none"; };
   okBox.onchange = drawMode;
-  const drawLive = interim => { liveBox.textContent = lines.slice(-8).map(l => l.x).join("\n"); if (interim) liveBox.appendChild(h("em", { text: (lines.length ? "\n" : "") + interim })); liveBox.scrollTop = liveBox.scrollHeight; };
-  const addLine = x => { if (!x) return; lines.push({ t: secs, x }); if (mode === "talk") for (const n of nudges) if (n[0].test(x) && lastNudge !== n[1]) { lastNudge = n[1]; nudgeOut.innerHTML = ""; nudgeOut.appendChild(h("div", { class: "nudge" }, [h("b", { text: "Heard " + n[1] + ". " }), n[2]])); break; } };
-  const start = () => { rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
-    rec.onresult = e => { let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) addLine(r[0].transcript.trim()); else interim += r[0].transcript; } drawLive(interim); };
+  const N = w => w === "g" ? names.g : w === "s" ? names.s : "";
+  const allLines = () => eng ? eng.lines.map(l => ({ who: l.who, x: l.x, mixed: l.mixed })) : lines.map(l => ({ who: "", x: l.x }));
+  const drawLive = () => {
+    liveBox.innerHTML = "";
+    allLines().slice(-8).forEach(l => liveBox.appendChild(h("div", { class: "ln" }, [l.who ? h("b", { class: l.who, text: N(l.who) + (l.mixed ? "?" : "") + ": " }) : null, document.createTextNode(l.x)])));
+    Object.entries(interims).forEach(([w, x]) => { if (x) liveBox.appendChild(h("div", { class: "ln" }, [w ? h("b", { class: w, text: N(w) + ": " }) : null, h("em", { text: x })])); });
+    liveBox.scrollTop = liveBox.scrollHeight;
+  };
+  const showNudge = (label, tip) => { nudgeOut.innerHTML = ""; nudgeOut.appendChild(h("div", { class: "nudge" }, [h("b", { text: label + " " }), tip])); };
+  const phraseNudge = (x, who) => { if (mode !== "talk" || who === "s") return; for (const n of nudges) if (n[0].test(x) && lastNudge !== n[1]) { lastNudge = n[1]; showNudge("Heard " + n[1] + ".", n[2]); break; } };
+  const addLine = x => { if (!x) return; lines.push({ t: secs, x }); phraseNudge(x, ""); };
+  // One mic: Chrome's recognizer on the default microphone, as before.
+  const startOne = () => { rec = new SR(); rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+    rec.onresult = e => { let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) addLine(r[0].transcript.trim()); else interim += r[0].transcript; } interims[""] = interim; drawLive(); };
     rec.onerror = e => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { status.textContent = "The microphone is blocked. Allow it in the address bar, then press Record again."; stop(); } else if (e.error === "network") status.textContent = "Transcription lost its connection. It will keep trying."; };
     rec.onend = () => { if (recording) setTimeout(() => { if (recording) try { rec.start(); } catch (err) { } }, 250); };
-    try { rec.start(); } catch (err) { status.textContent = "Couldn't start the microphone."; return; }
-    recording = true; live.on = true; btn.classList.add("on"); btn.textContent = "Pause"; status.textContent = "Listening. Audio is turned into text by Chrome's speech service and is not saved."; timer = setInterval(() => { secs++; time.textContent = clock(secs); }, 1000); drawMode(); };
-  const stop = () => { recording = false; clearInterval(timer); btn.classList.remove("on"); btn.textContent = lines.length ? "Resume" : "Record"; try { rec && rec.stop(); } catch (err) { } };
+    try { rec.start(); } catch (err) { status.textContent = "Couldn't start the microphone."; return false; }
+    return true; };
+  const begin = () => { recording = true; live.on = true; btn.classList.add("on"); btn.textContent = "Pause"; timer = setInterval(() => { secs = eng ? Math.floor(eng.now()) : secs + 1; time.textContent = clock(secs); }, 1000); drawMode(); };
+  const start = async () => {
+    if (mode === "talk" && mics.use !== "one") {
+      if (!eng) { status.textContent = "Opening the mics…"; eng = await mics.quick(); }
+      if (eng) {
+        Object.assign(eng, { onLine: l => { interims[l.who] = ""; phraseNudge(l.x, l.who); drawLive(); }, onInterim: (w, x) => { interims[w] = x; drawLive(); }, onNudge: (kind, text) => showNudge({ wait: "Wait time.", stack: "One question at a time.", talk: "Talk share.", upset: "Slow down." }[kind] || "", text),
+          onStatus: s => { status.textContent = { blocked: "The microphone or speech service is blocked. Allow it in the address bar, then press Record again.", network: "Transcription lost its connection. It will keep trying.", fallback: "Switched to one shared transcriber; lines are labeled by who was talking at the time.", nostart: "Couldn't start the transcriber." }[s] || ""; } });
+        eng.start(); begin();
+        status.textContent = (eng.mode === "dual" ? "Listening on both mics. Each line is labeled by whose mic it came from. " : "Listening. Lines are labeled by whose mic was active. ") + "Audio is turned into text by Chrome's speech service and is not saved; pauses and voice cues are measured on this computer.";
+        return;
+      }
+      status.textContent = "The mics aren't set up on this computer yet. Check the mics above, or choose One mic.";
+      return;
+    }
+    if (!startOne()) return;
+    begin(); status.textContent = "Listening. Audio is turned into text by Chrome's speech service and is not saved.";
+  };
+  const stop = () => { recording = false; clearInterval(timer); btn.classList.remove("on"); btn.textContent = (lines.length || (eng && eng.lines.length)) ? "Resume" : "Record"; if (eng) eng.pause(); else try { rec && rec.stop(); } catch (err) { } interims = { g: "", s: "", "": "" }; drawMode(); };
   btn.onclick = () => recording ? (stop(), status.textContent = "Paused.") : start();
-  sec.append(card("", [modeChips, gateBox, h("div", { class: "rec" }, [btn, time]), liveBox, status, notesWrap, form.el]));
+  sec.append(card("", [modeChips, gateBox, mics.el, h("div", { class: "rec" }, [btn, time]), liveBox, markRow, status, notesWrap, form.el]));
   // tip dock
   const stuck = h("div", { class: "chips" }), stuckOut = h("div");
   D.STUCK.forEach(s => stuck.appendChild(h("button", { class: "chip", text: s[0], onclick: () => { stuckOut.innerHTML = ""; stuckOut.appendChild(ul(s[1])); } })));
-  const tipBtn = h("button", { class: "btn ghost", text: "Suggest my next line", onclick: async () => { const recent = lines.map(l => l.x).join("\n").slice(-1800); if (recent.length < 80) { tipOut.textContent = "Keep going a little longer first."; return; } tipBtn.disabled = true; tipOut.textContent = "Thinking…"; try { tipOut.textContent = ""; tipOut.appendChild(h("div", { class: "say", style: "white-space:pre-wrap", text: await ai([{ role: "user", content: "Student age band: " + (k.band || "") + "\n\nTranscript so far:\n" + recent }], { system: D.TIP_PROMPT, tier: "quick", max: 120 }) })); } catch (e) { tipOut.textContent = aiErr(e); } tipBtn.disabled = false; } });
+  const recentText = () => eng ? TL.pseudonymize(eng.lines.slice(-14).map(l => "[" + TL.clockOf(l.t) + "] " + (l.who ? N(l.who) + ": " : "") + l.x).join("\n"), names) : lines.map(l => l.x).join("\n");
+  const tipBtn = h("button", { class: "btn ghost", text: "Suggest my next line", onclick: async () => { const recent = recentText().slice(-1800); if (recent.length < 80) { tipOut.textContent = "Keep going a little longer first."; return; } tipBtn.disabled = true; tipOut.textContent = "Thinking…"; try { tipOut.textContent = ""; tipOut.appendChild(h("div", { class: "say", style: "white-space:pre-wrap", text: TL.depseudo(await ai([{ role: "user", content: "Student age band: " + (k.band || "") + "\n\nTranscript so far:\n" + recent }], { system: D.TIP_PROMPT, tier: "quick", max: 120 }), names) })); } catch (e) { tipOut.textContent = aiErr(e); } tipBtn.disabled = false; } });
   sec.appendChild(h("div", { class: "tipdock" }, [h("b", { text: "Stuck? Tap one." }), stuck, stuckOut, nudgeOut, h("div", { class: "row" }, [tipBtn]), tipOut]));
-  sec.appendChild(h("div", { class: "row" }, [h("button", { class: "btn", text: "Finish session", onclick: () => { if (recording) stop(); live.on = false; const text = lines.map(l => "[" + clock(l.t) + "] " + l.x).join("\n"), nt = mode === "notes" ? form.text() : notes.value.trim(); if (!text && !nt) { status.textContent = "Nothing to save yet. Fill in any field, even just one."; return; } go("review", { session: { studentId: k.id, studentName: k.name, at: Date.now(), mins: Math.max(1, Math.round(secs / 60)), mode, transcript: text, notes: nt } }); } }), h("button", { class: "btn ghost", text: "Discard", onclick: () => { if (recording) stop(); live.on = false; go("student"); } })]));
+  sec.appendChild(h("div", { class: "row" }, [h("button", { class: "btn", text: "Finish session", onclick: () => {
+    if (recording) stop(); live.on = false;
+    const nt = mode === "notes" ? form.text() : notes.value.trim();
+    let text = "", voice = null, mins = Math.max(1, Math.round(secs / 60));
+    if (eng && (eng.lines.length || eng.segs.length)) { const r = eng.result(); text = r.text; mins = Math.max(1, Math.round(r.metrics.total / 60)); voice = { mode: r.mode, names, metrics: r.metrics, cues: r.cues, marks: r.marks }; }
+    else { text = lines.map(l => "[" + clock(l.t) + "] " + l.x).concat(marks.map(m => "[" + clock(Math.floor(m.t)) + "] (marked by " + names.g + ": " + m.tag + ")")).sort().join("\n"); if (marks.length) voice = { mode: "one", names, marks: marks.map(m => ({ t: Math.round(m.t), tag: m.tag })) }; }
+    if (!text && !nt) { status.textContent = "Nothing to save yet. Fill in any field, even just one."; return; }
+    mics.close();
+    go("review", { session: { studentId: k.id, studentName: k.name, at: Date.now(), mins, mode, transcript: text, notes: nt, ...(voice ? { voice } : {}) } }); } }),
+    h("button", { class: "btn ghost", text: "Discard", onclick: () => { if (recording) stop(); leave(); go("student"); } })]));
   drawMode();
 }
 function sessReview(sec) {
@@ -501,7 +628,7 @@ function sessReview(sec) {
     try { const ref = await addDoc(sessCol(), s); sess.sessions.unshift({ id: ref.id, ...s }); if (s.analysis) shareScores(ref.id, s, k); go("view", { session: sess.sessions[0] }); } catch (e) { status.textContent = "Couldn't save. Check your connection and try again."; btnA.disabled = btnB.disabled = false; } };
   const btnA = h("button", { class: "btn", text: "Save and get feedback", onclick: () => save(true) }), btnB = h("button", { class: "btn ghost", text: "Save without AI", onclick: () => save(false) });
   const typed = s.mode === "notes" && !s.transcript; nt.style.minHeight = typed ? "260px" : "";
-  sec.append(card("", [typed ? "" : h("label", { for: "rtr" }, ["Transcript (" + (s.mins || 0) + " min)", tr]), h("label", { for: "rnt" }, ["Your notes", nt]), h("p", { class: "small", text: typed ? "Check your notes, then save. The feedback is only as good as what's written here." : "The transcript has no speaker labels and will contain mistakes. The feedback is only as good as this text." }), h("div", { class: "row" }, [btnA, btnB, h("button", { class: "btn ghost", text: "Discard", onclick: () => go("student") })]), status]));
+  sec.append(card("", [typed ? "" : h("label", { for: "rtr" }, ["Transcript (" + (s.mins || 0) + " min)", tr]), h("label", { for: "rnt" }, ["Your notes", nt]), h("p", { class: "small", text: typed ? "Check your notes, then save. The feedback is only as good as what's written here." : s.voice && (s.voice.mode === "dual" || s.voice.mode === "mixed") ? "Speaker labels come from the two mics. Fix any words or labels that are wrong; lines in parentheses are pauses, cut-ins, voice cues and your marks, and you can delete any that are wrong. Names stay on this computer: the AI sees GUIDE and STUDENT." : "The transcript has no speaker labels and will contain mistakes. The feedback is only as good as this text." }), h("div", { class: "row" }, [btnA, btnB, h("button", { class: "btn ghost", text: "Discard", onclick: () => go("student") })]), status]));
 }
 // Overall rating, like Alpha's: the AI's single read on the session. Shown to the guide and to leadership.
 const RATING = { exceeds: "Exceeds expectations", meets: "Meets expectations", below: "Below expectations" };
@@ -511,12 +638,12 @@ const RATING = { exceeds: "Exceeds expectations", meets: "Meets expectations", b
 // own; admins read all (firestore.rules). Only sessions reviewed from Nov 26, 2026 are shared; earlier ones stay private.
 function shareScores(id, s, k) {
   // Talk share and question counts only mean something from a recording, not from notes or a recap.
-  const a = s.analysis || {}, n = x => (typeof x === "number" && isFinite(x) ? Math.round(x) : null), rec = s.mode === "talk";
+  const a = s.analysis || {}, n = x => (typeof x === "number" && isFinite(x) ? Math.round(x) : null), rec = s.mode === "talk", vm = s.voice && s.voice.metrics;
   const byName = testView() ? "Test Guide" : String(user.displayName || String(user.email || "").split("@")[0]).split(" ")[0];
   return setDoc(doc(db, "coachScores", id), { by: String(user.email || "").toLowerCase(), byName, band: k.bandKey || "", mode: s.mode || "", mins: n(s.mins) || 0, at: s.at || Date.now(),
     rating: RATING[a.rating] ? a.rating : "", standards: clamp4(a.standards), support: clamp4(a.support), autonomy: clamp4(a.autonomy),
     studentLed: a.studentLed == null ? null : clamp4(a.studentLed), depth: a.depth == null ? null : clamp4(a.depth), accountability: a.accountability == null ? null : clamp4(a.accountability),
-    talk: rec ? n(a.talk) : null, questions: rec ? n(a.questions) : null, statements: rec ? n(a.statements) : null, checkIn: !!a.checkIn, confidence: String(a.confidence || ""), ...(testView() ? { test: true } : {}) })
+    talk: rec ? n(vm && typeof vm.guidePct === "number" ? vm.guidePct : a.talk) : null, questions: rec ? n(a.questions) : null, statements: rec ? n(a.statements) : null, checkIn: !!a.checkIn, confidence: String(a.confidence || ""), ...(testView() ? { test: true } : {}) })
     .catch(e => console.warn("coach scores:", e));
 }
 // Takeaways for the student (and, if the guide leaves it on, their parents): what you talked about and what they said
@@ -528,7 +655,7 @@ function shareCard(s, k, a) {
   const talked = h("textarea", { rows: 4 }), acts = h("textarea", { rows: 4 }), fam = h("input", { type: "checkbox" }), chk = h("input", { type: "text", maxlength: 80, placeholder: "For example: Monday at 11, after core skills" });
   chk.value = s.shareCheckIn != null ? s.shareCheckIn : (a.checkIn || "");
   talked.value = (s.shareTalked || a.discussed || []).map(String).join("\n");
-  acts.value = (s.shareActions || a.commitments || []).map(String).join("\n");
+  acts.value = (s.shareActions || TL.commitmentsOf(a).filter(c => c.who === "student").map(c => c.text)).map(String).join("\n");
   fam.checked = s.shareParents !== false;
   const st = h("p", { class: "small" }), btn = h("button", { class: "btn", text: s.shared ? "Send the changes to " + first : "Send to " + first });
   const lines = t => t.value.split("\n").map(x => x.replace(/^[-•*\s]+/, "").trim()).filter(Boolean).slice(0, 12).map(x => x.slice(0, 300));
@@ -560,33 +687,95 @@ function shareCard(s, k, a) {
     h("label", null, ["What you talked about (one per line)", talked]), h("label", null, ["What " + first + " said they'd do (one per line)", acts]), h("label", null, ["When you'll check in", chk]),
     h("label", { class: "chk" }, [fam, " Their parents see it too"]), h("div", { class: "row" }, [btn]), st]);
 }
+// Review blocks shared by the session view. A missing field (older reviews) just leaves its block out.
+const STATUS = { used: ["Used", "ok"], missed: ["Missed chance", "miss"], na: ["Not needed this time", "na"] };
+function commitBlock(s, a, first) {
+  const cs = TL.commitmentsOf(a), st = cs.filter(c => c.who === "student"), gd = cs.filter(c => c.who === "guide");
+  const item = c => h("li", null, [document.createTextNode(c.text + " "), h("span", { class: "tag " + (c.stated ? "said" : "implied"), text: c.stated ? "said" : "implied" })]);
+  const box = card("P-edge commit", [h("h2", { text: "Commitments" })]);
+  box.append(h("h3", { text: first + " will" }), st.length ? h("ul", null, st.map(item)) : h("p", { class: "dim", text: "Nothing " + first + " said or clearly implied they'd do. Next time, close with: “What's one thing you'll do before we meet again?” Let them choose it." }));
+  if (gd.length) box.append(h("h3", { text: "You took on" }), h("ul", null, gd.map(item)), h("p", { class: "small dim", text: "When you take a problem on yourself, " + first + " is now waiting on you. Next time, ask what part they could take on." }));
+  box.append(h("h3", { text: "Check-in" }), h("p", { class: a.checkIn ? "" : "dim", text: a.checkIn ? String(a.checkIn) : "No check-in time was set. Close by asking " + first + " to name a day and time for you to check in, and write it down together." }));
+  box.appendChild(h("p", { class: "small dim", text: "“Said” means it was said out loud. “Implied” is the review's read of what the conversation committed to; confirm it with " + first + "." }));
+  return box;
+}
+function emotionBlock(s, a, first) {
+  const em = Array.isArray(a.emotions) ? a.emotions : [], v = s.voice || {}, cues = v.cues || [], marks = v.marks || [];
+  if (!em.length && !cues.length && !marks.length) return null;
+  const box = card("E-edge", [h("h2", { text: "Emotional moments" })]);
+  const src = { words: "from the words", voice: "from the voice", marked: "you marked it", several: "words and voice" };
+  em.forEach(e => box.appendChild(h("div", { class: "card emo" }, [h("p", null, [h("b", { text: (e.at ? e.at + " · " : "") + String(e.what || "") }), e.cue ? h("span", { class: "tag", text: src[e.cue] || String(e.cue) }) : null]), e.response ? h("p", { class: "dim", text: "How you responded: " + e.response }) : null, e.tryThis ? h("div", { class: "say", text: String(e.tryThis) }) : null])));
+  if (!em.length) box.appendChild(h("p", { class: "dim", text: "The review didn't comment on these, so look at the transcript around them." }));
+  const sig = cues.map(c => TL.clockOf(c.a) + "–" + TL.clockOf(c.b) + ": " + first + "'s voice changed (" + c.cues.join(", ") + ")").concat(marks.map(m => TL.clockOf(m.t) + ": you marked “" + m.tag.replace(new RegExp("^" + first + "\\s+"), "") + "”"));
+  if (sig.length) box.append(h("h3", { text: "Signals the recording picked up" }), ul(sig), h("p", { class: "small dim", text: "Voice signals compare " + first + "'s pitch, steadiness and loudness with their own voice earlier in this session, measured on your computer. They often go with being upset or crying, but they aren't proof. What you saw in the room counts most: use “Mark this moment” next time." }));
+  box.appendChild(h("p", { class: "small" }, [document.createTextNode("When a student is upset: slow down, name it (“This matters to you, I can see that”), give time, then ask what it means to them before any fixing. "), h("a", { href: EMBED_SID ? "/fieldguide/#moments" : "#moments", target: EMBED_SID ? "_top" : null, text: "Trail moments" })]));
+  return box;
+}
+function pacingBlock(s, a, first) {
+  const m = s.voice && s.voice.metrics, p = a.pacing || {};
+  if (!m && !p.read) return null;
+  const box = h("div", { class: "pace" }, [h("h3", { text: "Pacing and wait time" })]);
+  if (m) {
+    const rows = [];
+    if (m.guidePct != null) rows.push(["Your share of the talking", m.guidePct + "%", m.guidePct > 50 ? "Aim for under half: it's their meeting." : "Under half. Good."]);
+    if (m.questions) rows.push(["After you asked a question", m.answered + " answered" + (m.medianWait != null ? " (median wait " + m.medianWait + " s)" : ""), m.keptGoing ? "You kept talking before " + first + " answered " + m.keptGoing + (m.keptGoing === 1 ? " time" : " times") + (m.medianFill != null ? ", after about " + m.medianFill + " s" : "") + "." : "You let every question land."]);
+    if (m.stacked) rows.push(["Questions stacked in one turn", String(m.stacked), "Ask one, then stop."]);
+    rows.push(["You started while " + first + " was talking", String(m.cutIns), m.cutIns ? "Let them finish, then count to three." : "None. Good."]);
+    if (m.waitAfterStudent != null) rows.push(["Pause after " + first + " stopped, before you spoke", m.waitAfterStudent + " s (median)", m.waitAfterStudent < D.WAIT_GOAL ? "Try 3 seconds: they often add the most important part." : "Good: that's room to add more."]);
+    if (m.longestStudent) rows.push([first + "'s longest stretch of talking", m.longestStudent + " s", ""]);
+    box.append(h("p", { class: "small dim", text: "Measured by the two mics (question counts are rough: they come from the words)." }), h("table", { class: "pacet" }, rows.map(r => h("tr", null, [h("td", { text: r[0] }), h("td", null, [h("b", { text: r[1] })]), h("td", { class: "dim", text: r[2] })]))));
+  }
+  if (p.read) box.appendChild(h("p", { text: String(p.read) }));
+  if (p.tryThis) box.appendChild(h("div", { class: "say", text: String(p.tryThis) }));
+  const ev = D.PACE_EVIDENCE; box.appendChild(h("p", { class: "small dim" }, [h("b", { text: ev.method + ": " }), document.createTextNode(ev.why + " "), h("a", { href: ev.src[1], target: "_blank", rel: "noopener", text: ev.src[0] })]));
+  return box;
+}
+function skillsBlock(a) {
+  const list = Array.isArray(a.skills) ? a.skills : [];
+  if (!list.length) return null;
+  const by = {}; list.forEach(x => { if (x && x.id) by[x.id] = x; });
+  const order = { missed: 0, used: 1, na: 2 }, rows = D.HIGH_SUPPORT.map(t => ({ t, r: by[t.id] || { status: "na" } })).sort((p, q) => (order[p.r.status] ?? 2) - (order[q.r.status] ?? 2));
+  const box = h("div", { class: "skills" }, [h("h3", { text: "Mentor Mindset skills" }), h("p", { class: "small dim", text: "All nine, every session. Missed chances first. Each names the method and the research behind it." })]);
+  rows.forEach(({ t, r }) => {
+    const ev = D.SKILL_EVIDENCE[t.id] || {}, [label, cls] = STATUS[r.status] || STATUS.na;
+    const body = [r.note ? h("p", { text: String(r.note) }) : null, r.status === "missed" && r.tryThis ? h("div", { class: "say", text: String(r.tryThis) }) : null,
+      ev.why ? h("p", { class: "small dim" }, [h("b", { text: ev.method + ": " }), document.createTextNode(ev.why + " "), h("a", { href: ev.src[1], target: "_blank", rel: "noopener", text: ev.src[0] })]) : null].filter(Boolean);
+    box.appendChild(h("details", { class: "sk " + cls, open: r.status === "missed" ? "" : null }, [h("summary", null, [h("span", { class: "st " + cls, text: label }), h("b", { text: t.name }), h("small", { text: ev.method || "" })])].concat(body)));
+  });
+  return box;
+}
 function sessView(sec) {
-  const s = sess.session, k = sess.students.find(x => x.id === s.studentId) || sess.student, a = s.analysis;
+  const s = sess.session, k = sess.students.find(x => x.id === s.studentId) || sess.student, a = s.analysis, first = String(s.studentName || "the student").split(" ")[0];
   sec.appendChild(h("button", { class: "chip", text: "← Back to " + (k ? k.name : "students"), onclick: () => k ? go("student", { student: k }) : go("list") }));
   head(sec, esc(s.studentName) + " · " + fmtDate(s.at));
   if (a) {
     if (a.safety) sec.appendChild(card("E-edge", [h("h3", { text: "Please read first" }), h("p", { text: String(a.safety) })]));
-    sec.appendChild(card("", [h("h2", { text: "What happened" }), h("p", { text: String(a.summary || "") }), a.discussed && a.discussed.length ? h("div", null, [h("h3", { text: "Discussed" }), ul(a.discussed.map(String))]) : null, a.commitments && a.commitments.length ? h("div", null, [h("h3", { text: s.studentName + " said they would" }), ul(a.commitments.map(String))]) : null, a.lifeSkill ? h("div", null, [h("h3", { text: "The life skill it builds" }), h("p", { text: String(a.lifeSkill) })]) : null, h("h3", { text: "Check-in" }), h("p", { class: a.checkIn ? "" : "dim", text: a.checkIn ? String(a.checkIn) : "No specific check-in time was set. Next time, close by asking when you can check in." })]));
+    sec.appendChild(card("", [h("h2", { text: "What happened" }), h("p", { text: String(a.summary || "") }), a.discussed && a.discussed.length ? h("div", null, [h("h3", { text: "Discussed" }), ul(a.discussed.map(String))]) : null, a.lifeSkill ? h("div", null, [h("h3", { text: "The life skill it builds" }), h("p", { text: String(a.lifeSkill) })]) : null]));
+    sec.appendChild(commitBlock(s, a, first));
+    const emo = emotionBlock(s, a, first); if (emo) sec.appendChild(emo);
     sec.appendChild(card("M-edge", [h("h2", { text: "For next time" }), ul((a.nextTime || []).map(String))]));
     if (k && k.sid) sec.appendChild(shareCard(s, k, a));
-    const sc = [clamp4(a.standards), clamp4(a.support), clamp4(a.autonomy)], rt = RATING[a.rating];
+    const sc = [clamp4(a.standards), clamp4(a.support), clamp4(a.autonomy)], rt = RATING[a.rating], measured = s.voice && s.voice.metrics && typeof s.voice.metrics.guidePct === "number";
     const fb2 = card("", [h("h2", { text: "Your coaching" }), rt ? h("p", { class: "rating " + a.rating, text: rt }) : null, meter("Standards", sc[0]), meter("Support", sc[1]), meter("Autonomy", sc[2]),
       a.studentLed != null ? meter("Student-led", clamp4(a.studentLed)) : null, a.depth != null ? meter("Depth", clamp4(a.depth)) : null, a.accountability != null ? meter("Accountability", clamp4(a.accountability)) : null]);
-    if (typeof a.talk === "number" && s.mode === "talk") fb2.appendChild(h("p", { class: "small", text: "Rough guess at your share of the talking: " + Math.round(a.talk) + "%" + (a.talk > 50 ? ". Aim for under half: it's their meeting." : ".") + (typeof a.questions === "number" ? " You asked about " + a.questions + " questions" + (typeof a.statements === "number" ? " and made about " + a.statements + " statements." : ".") : "") }));
+    if (!measured && typeof a.talk === "number" && s.mode === "talk") fb2.appendChild(h("p", { class: "small", text: "Rough guess at your share of the talking: " + Math.round(a.talk) + "%" + (a.talk > 50 ? ". Aim for under half: it's their meeting." : ".") + (typeof a.questions === "number" ? " You asked about " + a.questions + " questions" + (typeof a.statements === "number" ? " and made about " + a.statements + " statements." : ".") : "") }));
+    const pace = pacingBlock(s, a, first); if (pace) fb2.appendChild(pace);
     if (a.strength) fb2.append(h("h3", { text: "What worked" }), h("p", { text: String(a.strength) }));
     (a.moments || []).forEach(m => fb2.appendChild(h("div", { class: "card", style: "background:var(--shelf2)" }, [h("p", { style: "font-weight:600", text: "“" + String(m.quote || "").replace(/^["“]|["”]$/g, "") + "”" }), h("p", { class: "dim", text: String(m.read || "") }), m.tryThis ? h("div", { class: "say", text: String(m.tryThis) }) : null])));
+    const sk = skillsBlock(a); if (sk) fb2.appendChild(sk);
     if (a.oneThing) fb2.append(h("h3", { text: "One thing for next session" }), h("div", { class: "say", text: String(a.oneThing) }));
     fb2.appendChild(h("p", { class: "small", text: "Claude's read of an imperfect transcript (confidence: " + (a.confidence || "unknown") + "). You were in the room. Trust your own judgment over this where they disagree." }));
     fb2.appendChild(h("p", { class: "small dim", text: s.scoresShared ? "Leadership sees this session's rating and scores (not your notes, the transcript or the student's name), to support you in feedback sessions." : "Sessions reviewed before Nov 26, 2026 stay private: leadership sees ratings and scores only from sessions reviewed after that." }));
     sec.appendChild(fb2);
+    if (!Array.isArray(a.skills) && k) sec.appendChild(h("div", { class: "row" }, [h("button", { class: "chip", text: "Review again with the new checks (commitments, emotions, pacing, all nine skills)", onclick: async e => { e.target.disabled = true; e.target.textContent = "Reviewing…"; try { const an = await analyze(s, k); await updateDoc(doc(sessCol(), s.id), { analysis: an }); s.analysis = an; route(); } catch (err) { e.target.textContent = (err && err.message === "format" ? "The review came back unreadable." : aiErr(err)) + " Tap to try again."; e.target.disabled = false; } } })]));
   } else {
     const st = h("p", { class: "small" }), btn = h("button", { class: "btn", text: "Get feedback and tips" });
     const run = async () => { if (!k) return; btn.disabled = true; st.textContent = "Reviewing the session…"; try { const an = await analyze(s, k); s.scoresShared = Date.now(); await updateDoc(doc(sessCol(), s.id), { analysis: an, scoresShared: s.scoresShared }); s.analysis = an; shareScores(s.id, s, k); const i = sess.sessions.findIndex(x => x.id === s.id); if (i >= 0) sess.sessions[i] = s; sess.autoTips = false; route(); } catch (e) { st.textContent = (e && e.message === "format" ? "The review came back unreadable." : aiErr(e)) + " Try again in a moment."; btn.disabled = false; } };
     btn.onclick = run;
-    sec.appendChild(card("", [h("h2", { text: "No feedback yet" }), h("p", { class: "dim", text: "Get a summary of these notes, what " + String(s.studentName || "the student").split(" ")[0] + " committed to, how your coaching scored, and tips for the next session." }), h("div", { class: "row" }, [btn]), st]));
+    sec.appendChild(card("", [h("h2", { text: "No feedback yet" }), h("p", { class: "dim", text: "Get a summary of these notes, what " + first + " committed to, how your coaching scored, and tips for the next session." }), h("div", { class: "row" }, [btn]), st]));
     if (sess.autoTips) { sess.autoTips = false; run(); }
   }
-  sec.appendChild(h("details", { class: "card" }, [h("summary", { text: "Transcript and notes" }), h("p", { style: "white-space:pre-wrap;font-size:14.5px", text: s.transcript || "(no transcript)" }), s.notes ? h("p", { style: "white-space:pre-wrap", text: "Notes: " + s.notes }) : null]));
+  sec.appendChild(h("details", { class: "card" }, [h("summary", { text: "Transcript and notes" }), h("div", { class: "tx" }, String(s.transcript || "(no transcript)").split("\n").map(line => { const m = line.match(/^(\[[^\]]*\])\s*(?:([^:(]{1,40}?)(\s*\(mixed[^)]*\))?:\s)?(.*)$/); if (!m) return h("p", { text: line }); const nm = s.voice && s.voice.names || {}, who = m[2] === nm.g ? "g" : m[2] === nm.s ? "s" : ""; return h("p", { class: /^\(/.test(m[4]) && !m[2] ? "note" : "" }, [h("span", { class: "ts", text: m[1] + " " }), m[2] ? h("b", { class: who, text: m[2] + (m[3] || "") + ": " }) : null, document.createTextNode(m[4])]); })), s.notes ? h("p", { style: "white-space:pre-wrap", text: "Notes: " + s.notes }) : null]));
   sec.appendChild(h("button", { class: "chip", style: "align-self:flex-start", text: "Delete this session", onclick: async e => { if (e.target.dataset.sure !== "1") { e.target.dataset.sure = "1"; e.target.textContent = "Tap again to delete"; return; } await deleteDoc(doc(sessCol(), s.id)); sess.sessions = sess.sessions.filter(x => x.id !== s.id); k ? go("student", { student: k }) : go("list"); } }));
 }
 // Admin: every guide's Summit Session ratings and scores (coachScores), last 30 days, for feedback sessions. No student names.
