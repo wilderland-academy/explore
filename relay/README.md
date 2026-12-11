@@ -77,3 +77,20 @@ Testers (the `TESTERS` list) can send `as: "student"` with coach and interest re
 like the test student (`lsStudents/test-student`): same screening, limits and academics pilot, `staffTest` off. Everything it
 writes is marked `test: true` (the daily count is `aiStudents/test-{uid}`), and test alerts are never posted to Slack.
 Anyone else's `as` is ignored. Deploy with `firestore.rules` from the same change.
+
+## Summit Recorder (iPhone app)
+
+The Summit Recorder app gets the same coaching review as the Field Guide's Summit Sessions, right after a session.
+It signs in with Basecamp (Firebase project `wilderland-academy`), so the relay accepts those sign-ins for this one
+route only:
+
+- **Request:** `POST` with no `Origin` header, `Authorization: Bearer <Basecamp ID token>`, body
+  `{"mode": "summit-review", "content": "<the same user message the Field Guide sends>"}`.
+- **Who:** verified `@wilderland.academy` accounts only.
+- **Prompt:** `SESSION_PROMPT`, read from the live `/fieldguide/data.js`, so the app and the Field Guide always use the
+  same rubric. The app can't send its own prompt.
+- **Privacy:** the app replaces the guide's and student's names with GUIDE and STUDENT before sending. Nothing is
+  stored or logged.
+- **Reply:** `{text, stop}`, like the staff tools; `text` is the review JSON.
+- **Deploy:** paste the new `worker.js` into Cloudflare and Deploy. Until then the app shows "The coaching review isn't
+  set up yet".

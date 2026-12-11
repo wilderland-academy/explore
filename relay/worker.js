@@ -38,6 +38,14 @@ const MAX_FINDER_CONTEXT = 32000;    // the challenge list or project kinds sent
 const KINDS = ["challenge", "project", "find-challenge", "find-project", "conflict", "academic", "lesson"];
 const FS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
 
+// ---- The Summit Recorder iPhone app ----
+// The app signs in with Basecamp (Firebase project wilderland-academy), not Explore, and isn't a web page, so it sends no
+// Origin. It may use one route only: mode "summit-review", which runs the Field Guide's own SESSION_PROMPT (read from the
+// site, never taken from the app) on a session transcript the app has already de-named (GUIDE and STUDENT). Only school
+// accounts. Nothing is stored here and the transcript is never logged.
+const APP_PROJECT = "wilderland-academy";
+const MAX_REVIEW_CHARS = 60000;
+
 let jwks = null, jwksAt = 0;
 async function googleKeys() {
   if (!jwks || Date.now() - jwksAt > 3600e3) {
@@ -50,7 +58,7 @@ function b64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length 
 const dec = s => JSON.parse(new TextDecoder().decode(b64u(s)));
 
 // Check the Firebase sign-in token: really issued by Google for this project, not expired, a school account or a guest.
-async function verify(token) {
+async function verify(token, project = PROJECT) {
   const parts = (token || "").split(".");
   if (parts.length !== 3) throw new Error("bad token");
   const head = dec(parts[0]), pay = dec(parts[1]);
@@ -60,7 +68,7 @@ async function verify(token) {
   const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
   const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
   const now = Date.now() / 1000;
-  if (!ok || pay.aud !== PROJECT || pay.iss !== "https://securetoken.google.com/" + PROJECT || pay.exp < now || !pay.sub) throw new Error("invalid token");
+  if (!ok || pay.aud !== project || pay.iss !== "https://securetoken.google.com/" + project || pay.exp < now || !pay.sub) throw new Error("invalid token");
   const email = (pay.email || "").toLowerCase();
   if (!pay.email_verified || !(email.endsWith(DOMAIN) || GUESTS.includes(email))) throw new Error("not a school account");
   return { email, uid: pay.sub, name: pay.name || "" };
@@ -690,6 +698,37 @@ Use only ids from the allowed lists. If you don't recognize the book, set "known
   } catch (e) { console.error("booktags:", String(e.message || e).slice(0, 200)); return out(502, { error: "Couldn't look that book up just now. Pick what it's like instead." }); }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Summit Recorder (iPhone app): the coaching review right after a session, the same review as the Field Guide's.
+// ---------------------------------------------------------------------------------------------------------------
+let sessionPrompt = null, sessionPromptAt = 0;
+async function summitSessionPrompt() {
+  if (sessionPrompt && Date.now() - sessionPromptAt < 3600e3) return sessionPrompt;
+  const js = await siteText("/fieldguide/data.js");
+  const m = js.match(/export const SESSION_PROMPT=("(?:[^"\\]|\\.)*")/);
+  if (!m) throw new Error("SESSION_PROMPT not found");
+  sessionPrompt = JSON.parse(m[1]); sessionPromptAt = Date.now();
+  return sessionPrompt;
+}
+async function appRequest(req, env, out) {
+  if (!env.ANTHROPIC_API_KEY) return out(500, { error: "ANTHROPIC_API_KEY is not set on the Worker" });
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
+  let who;
+  try { who = await verify(token, APP_PROJECT); } catch (e) { return out(401, { error: "sign-in not accepted: " + e.message }); }
+  if (!who.email.endsWith(DOMAIN)) return out(403, { error: "Sign in with your " + DOMAIN + " account." });
+  const raw = await req.text();
+  if (raw.length > MAX_REVIEW_CHARS + 2000) return out(413, { error: "This session is too long to review in one go." });
+  let body; try { body = JSON.parse(raw); } catch (e) { return out(400, { error: "bad JSON" }); }
+  if (body.mode !== "summit-review") return out(400, { error: "bad mode" });
+  const content = typeof body.content === "string" ? body.content : "";
+  if (!content.trim()) return out(400, { error: "nothing to review" });
+  if (content.length > MAX_REVIEW_CHARS) return out(413, { error: "This session is too long to review in one go." });
+  let system;
+  try { system = await summitSessionPrompt(); } catch (e) { console.error("summit-review prompt:", String(e.message || e).slice(0, 200)); return out(502, { error: "Couldn't load the review rubric. Try again." }); }
+  try { const r = await claude(env, { model: MODELS.deep, max_tokens: MAX_OUT, system, messages: [{ role: "user", content }] }); return out(200, r); }
+  catch (e) { return out(e.status === 429 ? 429 : 502, { error: e.message }); }
+}
+
 export default {
   async fetch(req, env) {
     const origin = req.headers.get("Origin") || "";
@@ -697,6 +736,7 @@ export default {
     const out = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...cors } });
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method !== "POST") return out(405, { error: "POST only" });
+    if (!origin) return await appRequest(req, env, out);     // the Summit Recorder app: Basecamp sign-in, summit-review only
     if (!ORIGINS.includes(origin)) return out(403, { error: "origin not allowed" });
     if (!env.ANTHROPIC_API_KEY) return out(500, { error: "ANTHROPIC_API_KEY is not set on the Worker" });
 
