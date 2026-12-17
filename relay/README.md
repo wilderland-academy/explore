@@ -17,7 +17,7 @@ Firebase console → Firestore Database → Rules. Replace everything with the c
 1. Sign up at https://dash.cloudflare.com (the free plan is enough).
 2. Workers & Pages → Create → Worker ("Hello World" template). Name it `mentor-relay`. Deploy.
 3. Edit code. Delete what is there, paste all of `worker.js` from this folder, and Deploy.
-4. Settings → Variables and Secrets → Add. Type: Secret. Name: `ANTHROPIC_API_KEY`. Value: the key from step 2. Deploy.
+4. Settings → Variables and Secrets → Add. Type: Secret. Name: `CLAUDE_API_KEY`. Value: the key from step 2. Deploy.
 5. Copy the Worker's address. It looks like `https://mentor-relay.<your-name>.workers.dev`.
 
 ## 4. Connect it (1 min)
@@ -94,3 +94,11 @@ route only:
 - **Reply:** `{text, stop}`, like the staff tools; `text` is the review JSON.
 - **Deploy:** paste the new `worker.js` into Cloudflare and Deploy. Until then the app shows "The coaching review isn't
   set up yet".
+
+## Rotating the API key (Dec 17, 2026)
+The Claude key lives in the secret **CLAUDE_API_KEY**. To rotate it: create a new key on platform.claude.com, replace
+the value of `CLAUDE_API_KEY` in Cloudflare, Deploy, then run Test on the Field Guide's Admin page.
+
+**Never change or delete `ANTHROPIC_API_KEY`.** It held the first key (expired Dec 17, 2026) and now only signs Mr. Fox
+conversation lines. Changing it would make every saved line fail its check, so guides would get a tampering alert for
+each one and the coach would lose those chats' history. A Worker set up from scratch can set it to any long random text.

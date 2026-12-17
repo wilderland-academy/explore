@@ -9,7 +9,8 @@
 //   - Book matching (mode "booktags", any school account): tags an outside book with the Lantern Stacks' own labels. Everything that keeps students safe lives here, on the server,
 //     where a student can't switch it off: the coach's rules, screening every student message and every coach reply,
 //     removing personal details, fixed crisis replies, the log every guide can read, and alerts to staff.
-// Setup steps are in README.md next to this file. Secrets: ANTHROPIC_API_KEY (required) and ALERT_WEBHOOK (optional:
+// Setup steps are in README.md next to this file. Secrets: CLAUDE_API_KEY (the Claude API key, required; rotate it freely),
+// ANTHROPIC_API_KEY (only signs Mr. Fox conversation lines; never change it, see sign()), and ALERT_WEBHOOK (optional:
 // a Slack incoming-webhook address for the #alerts channel; it gets a short notice for urgent and high alerts and
 // whenever a student uses the coach for academics).
 
@@ -90,13 +91,15 @@ function quiet(payload) {
   if (/sonnet-5-5/.test(payload.model)) return { ...payload, thinking: { type: "between_tools" } };
   return payload;
 }
+// The key used to call Claude. CLAUDE_API_KEY since Dec 17, 2026; older Workers only had ANTHROPIC_API_KEY.
+const apiKey = env => env.CLAUDE_API_KEY || env.ANTHROPIC_API_KEY;
 // Busy or overloaded API (429, 529, 5xx) and dropped connections are retried twice, a moment apart, before giving up.
 async function claude(env, payload) {
   const body = JSON.stringify(quiet(payload));
   for (let i = 0; ; i++) {
     let r, j;
     try {
-      r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body });
+      r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": apiKey(env), "anthropic-version": "2023-06-01" }, body });
       j = await r.json().catch(() => ({}));
     } catch (e) { if (i < 2) { await new Promise(res => setTimeout(res, 600 * (i + 1))); continue; } throw e; }
     if (!r.ok) {
@@ -154,8 +157,10 @@ async function fsWhere(coll, filters, token, limit = 300) {
 }
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, "0")).join("");
 
-// Every logged turn is signed with a key only this Worker knows (made from the API key), so the coach never treats a
-// line a student typed straight into the database as something the coach said.
+// Every logged turn is signed with a key only this Worker knows (made from the ANTHROPIC_API_KEY secret), so the coach
+// never treats a line a student typed straight into the database as something the coach said. That secret now only
+// signs: changing it breaks every saved line's signature (each one would be reported to guides as tampering), so it
+// stays as it is even after that key expired. The live Claude key is CLAUDE_API_KEY.
 async function sign(env, s) {
   const raw = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("wl-coach-turn|" + env.ANTHROPIC_API_KEY));
   const key = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -711,7 +716,7 @@ async function summitSessionPrompt() {
   return sessionPrompt;
 }
 async function appRequest(req, env, out) {
-  if (!env.ANTHROPIC_API_KEY) return out(500, { error: "ANTHROPIC_API_KEY is not set on the Worker" });
+  if (!apiKey(env)) return out(500, { error: "CLAUDE_API_KEY is not set on the Worker" });
   const token = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
   let who;
   try { who = await verify(token, APP_PROJECT); } catch (e) { return out(401, { error: "sign-in not accepted: " + e.message }); }
@@ -738,7 +743,7 @@ export default {
     if (req.method !== "POST") return out(405, { error: "POST only" });
     if (!origin) return await appRequest(req, env, out);     // the Summit Recorder app: Basecamp sign-in, summit-review only
     if (!ORIGINS.includes(origin)) return out(403, { error: "origin not allowed" });
-    if (!env.ANTHROPIC_API_KEY) return out(500, { error: "ANTHROPIC_API_KEY is not set on the Worker" });
+    if (!apiKey(env)) return out(500, { error: "CLAUDE_API_KEY is not set on the Worker" });
 
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer /, "");
     let who;
